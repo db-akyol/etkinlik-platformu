@@ -175,3 +175,39 @@ describe("fetchWithRetry — request details", () => {
     assert.deepEqual(seen[1], { headers: { "User-Agent": "x" } });
   });
 });
+
+describe("fetchWithRetry — networkRetryDelaysMs", () => {
+  test("retries a network throw once per delay, beyond `retries`", async () => {
+    const boom = new Error("getaddrinfo EAI_AGAIN");
+    const stub = stubFetch([boom, boom, boom, 200]);
+    const res = await fetchWithRetry("https://example.test/a", undefined, {
+      retries: 0,
+      networkRetryDelaysMs: [1, 1, 1],
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(stub.calls(), 4);
+  });
+
+  test("throws once the delays are used up", async () => {
+    const boom = new Error("getaddrinfo EAI_AGAIN");
+    const stub = stubFetch([boom, boom, boom]);
+    await assert.rejects(
+      fetchWithRetry("https://example.test/a", undefined, { networkRetryDelaysMs: [1, 1] }),
+      /failed after 3 attempt/,
+    );
+    assert.equal(stub.calls(), 3);
+  });
+
+  test("leaves status-code retries on the normal schedule", async () => {
+    const stub = stubFetch([500, 500, 500]);
+    const res = await fetchWithRetry("https://example.test/a", undefined, {
+      baseDelayMs: 1,
+      retries: 2,
+      networkRetryDelaysMs: [1, 1, 1],
+    });
+
+    assert.equal(res.status, 500);
+    assert.equal(stub.calls(), 3);
+  });
+});

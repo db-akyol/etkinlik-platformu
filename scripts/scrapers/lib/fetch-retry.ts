@@ -21,6 +21,14 @@
  *     nothing and is exactly the behaviour docs/plan.md's ethics note warns
  *     against.
  *
+ * List-page fetches can pass `networkRetryDelaysMs` for a longer, separate
+ * schedule on network-level throws only. The default backoff (1s, 2s) is
+ * over in three seconds, and on 2026-12-07 the runner couldn't resolve
+ * diyarbakir.bel.tr's DNS for longer than that — one source's hiccup, a red
+ * run and an email. LIST_PAGE_NETWORK_DELAYS_MS rides out about a minute
+ * and a half. It is opt-in because per-event detail fetches (90 a run)
+ * must not each wait that long when a site is really down.
+ *
  * Backoff is exponential from `baseDelayMs`. There's no jitter on purpose:
  * this is one sequential client, not a thundering herd, and a deterministic
  * delay is easier to reason about in a CI log.
@@ -34,7 +42,16 @@ const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
  *  a multi-minute value would just trade a failed fetch for a killed job. */
 const MAX_RETRY_AFTER_MS = 30_000;
 
+/** Waits between network-level retries of a fetch a whole parser depends on. */
+export const LIST_PAGE_NETWORK_DELAYS_MS = [5_000, 20_000, 60_000];
+
 export interface FetchWithRetryOptions {
+  /**
+   * Waits before each retry of a network-level throw, replacing `retries`
+   * and the exponential backoff for that kind of failure only (one retry
+   * per entry). Error statuses keep the normal schedule.
+   */
+  networkRetryDelaysMs?: number[];
   /** Extra attempts after the first. Default 2 (3 total). */
   retries?: number;
   /** Delay before the first retry; doubled each time. Default 1000ms. */
@@ -71,10 +88,13 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function fetchWithRetry(
   url: string,
   init?: RequestInit,
-  { retries = 2, baseDelayMs = 1000, label = "fetch" }: FetchWithRetryOptions = {},
+  { retries = 2, baseDelayMs = 1000, label = "fetch", networkRetryDelaysMs }: FetchWithRetryOptions = {},
 ): Promise<Response> {
   let lastError: unknown;
+  let networkFailures = 0;
 
+  // `attempt` counts status-code retries; network throws under
+  // `networkRetryDelaysMs` are counted separately and don't consume it.
   for (let attempt = 0; attempt <= retries; attempt++) {
     if (attempt > 0) {
       console.warn(`[${label}] retry ${attempt}/${retries} for ${url}`);
@@ -99,12 +119,21 @@ export async function fetchWithRetry(
       continue;
     }
 
+    if (networkRetryDelaysMs) {
+      if (networkFailures >= networkRetryDelaysMs.length) break;
+      const delay = networkRetryDelaysMs[networkFailures++];
+      console.warn(`[${label}] network error for ${url}, retrying in ${Math.round(delay / 1000)}s`);
+      await sleep(delay);
+      attempt--; // not a status-code retry
+      continue;
+    }
+
     if (attempt === retries) break;
     await sleep(baseDelayMs * 2 ** attempt);
   }
 
   throw new Error(
-    `[${label}] ${url} failed after ${retries + 1} attempt(s): ` +
+    `[${label}] ${url} failed after ${networkRetryDelaysMs ? networkFailures + 1 : retries + 1} attempt(s): ` +
       `${lastError instanceof Error ? lastError.message : String(lastError)}`,
     { cause: lastError },
   );

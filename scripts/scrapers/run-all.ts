@@ -34,6 +34,8 @@ import type { ScrapeRunResult } from "./lib/types";
 type Parser = () => Promise<ScrapeRunResult>;
 
 interface RegisteredParser {
+  /** Shown in the summary when the parser crashes before naming itself. */
+  name: string;
   run: Parser;
   /**
    * Fewer events than this means something is wrong, even though nothing
@@ -52,21 +54,21 @@ interface RegisteredParser {
 }
 
 const PARSERS: RegisteredParser[] = [
-  { run: runBiletinial, minExpected: 10 },
-  { run: runBiletix, minExpected: 5 },
+  { name: "biletinial.com", run: runBiletinial, minExpected: 10 },
+  { name: "biletix.com", run: runBiletix, minExpected: 5 },
   // Zero, on purpose: this source genuinely has nothing upcoming much of
   // the time (verified 2026-09-15 — 20 events listed, all of them months
   // past). Its own log line says which of the two situations produced a
   // zero, since only it can tell them apart.
-  { run: runDiyarbakirBelediye, minExpected: 0 },
+  { name: "Diyarbakır Büyükşehir Belediyesi", run: runDiyarbakirBelediye, minExpected: 0 },
   // Observed 2026-09-16: 59 unique events across the 4 category tags
   // bubilet.ts fetches (43 Konser, 15 Tiyatro, 1 Atölye, 0 Spor that day) —
   // set well below that so an ordinarily-quiet Spor/Atölye day doesn't trip
   // this, but a Cloudflare-bypass or page-structure break still does.
-  { run: runBubilet, minExpected: 10 },
+  { name: "bubilet.com.tr", run: runBubilet, minExpected: 10 },
   // Zero: between seasons, and in weeks where TFF hasn't dated the next
   // home match yet, nothing upcoming is a correct result.
-  { run: runAmedsporTff, minExpected: 0 },
+  { name: "tff.org (Amedspor maçları)", run: runAmedsporTff, minExpected: 0 },
 ];
 
 /**
@@ -99,10 +101,12 @@ async function main() {
       // A parser throwing entirely (e.g. the target site is down, or the
       // page structure changed enough that waitForSelector times out) should
       // not stop the remaining parsers from running.
-      console.error("Parser crashed:", err);
+      console.error(`Parser crashed (${parser.name}):`, err);
       results.push({
         summary: {
-          source: parser.run.name || "unknown parser",
+          // Every parser exports its function as `run`, so `parser.run.name`
+          // printed "run" here for whichever source had crashed.
+          source: `${parser.name} (crashed)`,
           found: 0,
           upserted: 0,
           errors: 1,

@@ -24,7 +24,7 @@ import { getSupabaseAdmin, MissingSupabaseConfigError } from "./lib/supabase-adm
 import { getDiyarbakirCityId, resolveCategoryId, resolveVenueId } from "./lib/resolve-refs";
 import { upsertScrapedEvent } from "./lib/upsert-event";
 import { normalizeText, formatPriceTL, parseIstanbulLocalTime, stripDateTimeOffset } from "./lib/normalize";
-import { fetchWithRetry } from "./lib/fetch-retry";
+import { fetchWithRetry, LIST_PAGE_NETWORK_DELAYS_MS } from "./lib/fetch-retry";
 import type { ScrapedEventInput, ScrapeRunResult } from "./lib/types";
 
 const SOURCE_NAME = "biletinial.com (Diyarbakır)";
@@ -83,7 +83,7 @@ async function fetchPage(pageNumber: number): Promise<BiletinialResponse> {
   const res = await fetchWithRetry(
     url,
     { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } },
-    { label: SOURCE_NAME },
+    { label: SOURCE_NAME, networkRetryDelaysMs: LIST_PAGE_NETWORK_DELAYS_MS },
   );
   if (!res.ok) {
     throw new Error(`Fetch failed for page ${pageNumber}: ${res.status} ${res.statusText}`);

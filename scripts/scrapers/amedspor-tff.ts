@@ -32,7 +32,7 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { fetchWithRetry } from "./lib/fetch-retry";
+import { fetchWithRetry, LIST_PAGE_NETWORK_DELAYS_MS } from "./lib/fetch-retry";
 import { parseIstanbulLocalTime } from "./lib/normalize";
 import { getDiyarbakirCityId, resolveCategoryId, resolveVenueId } from "./lib/resolve-refs";
 import { getSupabaseAdmin, MissingSupabaseConfigError, type SupabaseAdminClient } from "./lib/supabase-admin";
@@ -56,7 +56,7 @@ async function fetchTffPage(url: string): Promise<string> {
   const res = await fetchWithRetry(
     url,
     { headers: { "User-Agent": USER_AGENT, Accept: "text/html" } },
-    { label: SOURCE_NAME },
+    { label: SOURCE_NAME, networkRetryDelaysMs: LIST_PAGE_NETWORK_DELAYS_MS },
   );
   if (!res.ok) throw new Error(`[${SOURCE_NAME}] ${url} returned HTTP ${res.status}`);
   return new TextDecoder("windows-1254").decode(await res.arrayBuffer());
