@@ -14,6 +14,7 @@ import {
   parseIstanbulLocalTime,
   sameDayCrossSourceMatch,
   stripDateTimeOffset,
+  titlesMatchForDedup,
 } from "./normalize";
 
 describe("normalizeText", () => {
@@ -134,6 +135,13 @@ describe("normalizeTitleForDedup", () => {
     ["Soner Sarıkabadayı Konseri", "Soner Sarıkabadayı"],
     ["Büyük Afrika Sirki", "Büyük Afrika Sirki Oyunu"],
     ["Hijyenik Aşklar Oyunu", "Hijyenik Aşklar Tiyatro Oyunu"],
+    // Live on 2026-12-09: one source writes a dotted capital İ and another
+    // a plain I, and the Kurdish titles arrive with and without their
+    // circumflexes. Turkish lowercasing alone turns "I" into "ı" and kept
+    // each pair apart.
+    ["BORDERLİNE", "BORDERLINE"],
+    ["PAPÛCÊ MIN Ê RINDEKÎ", "Papûcê Min ê Rindekî"],
+    ["DESTANA MORAŞÎNE", "Destana Moraşînê"],
   ];
 
   for (const [a, b] of same) {
@@ -155,7 +163,39 @@ describe("normalizeTitleForDedup", () => {
 
   test("noise words only strip as whole words, not substrings", () => {
     // "Oyuncular" contains "oyun" but is not the word "oyunu" — must survive.
-    assert.equal(normalizeTitleForDedup("Oyuncular Buluşması"), "oyuncularbuluşması");
+    assert.equal(normalizeTitleForDedup("Oyuncular Buluşması"), "oyuncularbulusmasi");
+  });
+});
+
+describe("titlesMatchForDedup", () => {
+  // Both pairs were separate cards on the live site on 2026-12-09.
+  test("matches a long title that differs by one letter", () => {
+    assert.ok(titlesMatchForDedup("Serpêhatîyên Nîkoyê Şilbik", "SERPÊHATIYÊ NIKOYÊ ŞILBIK"));
+  });
+
+  test("matches a long title with two neighbouring letters swapped", () => {
+    assert.ok(titlesMatchForDedup("Bagjan Oktyabr - Soul Therapy", "Bagjan Oktaybr - Soul Therapy"));
+  });
+
+  test("matches a title with extra context at its end", () => {
+    assert.ok(titlesMatchForDedup("Mustafa Keser Sizlerle", "Mustafa Keser Sizlerle - Diyarbakır"));
+  });
+
+  test("does not match a short title found in the middle of another", () => {
+    assert.equal(titlesMatchForDedup("Baba", "Ali Baba'nın Çiftliği"), false);
+    assert.equal(titlesMatchForDedup("Ayna Konseri", "Doğru Kaynana Nasıl Seçilir? / Ödüllü Stand-Up!"), false);
+  });
+
+  test("does not match short titles one letter apart", () => {
+    assert.equal(titlesMatchForDedup("Baba", "Babo"), false);
+  });
+
+  test("does not match numbered parts of a series", () => {
+    assert.equal(titlesMatchForDedup("Drama Atölyesi Bölüm 1", "Drama Atölyesi Bölüm 2"), false);
+  });
+
+  test("does not match titles two letters apart", () => {
+    assert.equal(titlesMatchForDedup("Küçük Prens Müzikali", "Küçük Prenses Müzikali"), false);
   });
 });
 

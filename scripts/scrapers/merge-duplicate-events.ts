@@ -22,6 +22,10 @@
  *   npx tsx scripts/scrapers/merge-duplicate-events.ts            # report only
  *   npx tsx scripts/scrapers/merge-duplicate-events.ts --apply    # deletes
  *
+ * Against production it runs from the Actions tab instead: the "Merge
+ * duplicate events" workflow (.github/workflows/merge-duplicates.yml), which
+ * lists by default and deletes only with its "apply" box ticked.
+ *
  * Uses whatever NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY
  * .env.local (or the shell environment) resolves to — point those at
  * production deliberately to clean up the live duplicates; there is no

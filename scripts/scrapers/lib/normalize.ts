@@ -85,16 +85,63 @@ export function formatPriceTL(amount: number): string {
  * word reordering, translation) — only this specific, observed pattern.
  */
 export function normalizeTitleForDedup(title: string): string {
-  const withoutNoiseWords = title
+  // Letters are folded to plain ASCII before comparing. Turkish lowercasing
+  // alone maps "I" to "ı", so "BORDERLINE" and "BORDERLİNE" came out as two
+  // different keys, and sources disagree on the circumflexes of Kurdish
+  // titles ("MORAŞÎNE" / "Moraşînê"). Both were live duplicates on
+  // 2026-12-09.
+  const folded = title
     .toLocaleLowerCase("tr-TR")
-    .replace(/\b(konseri|tiyatrosu|tiyatro|oyunu|gösterisi|gösterimi)\b/g, "");
+    .replace(/ı/g, "i")
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "");
+  const withoutNoiseWords = folded.replace(
+    /\b(konseri|tiyatrosu|tiyatro|oyunu|gosterisi|gosterimi)\b/g,
+    "",
+  );
   return withoutNoiseWords.replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+/** Shortest key a one-letter difference is forgiven in — see `isOneTypoApart`. */
+const TYPO_MIN_LENGTH = 12;
+
+/**
+ * Whether two dedup keys differ by a single typo: one letter added, dropped
+ * or changed, or two neighbouring letters swapped. Sources retype titles by
+ * hand ("Oktyabr" / "Oktaybr", "Serpêhatîyên" / "Serpêhatiyê"). Only long
+ * keys qualify, where one letter cannot be the whole difference between two
+ * events, and a differing digit never counts: "Bölüm 1" and "Bölüm 2" are
+ * two events.
+ */
+function isOneTypoApart(a: string, b: string): boolean {
+  if (Math.min(a.length, b.length) < TYPO_MIN_LENGTH) return false;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  if (a.replace(/\D+/g, "") !== b.replace(/\D+/g, "")) return false;
+
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  const restA = a.slice(start);
+  const restB = b.slice(start);
+
+  if (restA.length === restB.length) {
+    // One letter changed, or two neighbours swapped.
+    return (
+      restA.slice(1) === restB.slice(1) ||
+      (restA.length >= 2 &&
+        restA[0] === restB[1] &&
+        restA[1] === restB[0] &&
+        restA.slice(2) === restB.slice(2))
+    );
+  }
+  // One letter added or dropped.
+  return restA.length > restB.length ? restA.slice(1) === restB : restB.slice(1) === restA;
 }
 
 /**
  * Whether two titles are close enough to be the same event for dedup
- * purposes — equal after `normalizeTitleForDedup`, or one contained in the
- * other (a source appending extra context, e.g. a city name). Shared by
+ * purposes — equal after `normalizeTitleForDedup`, one the beginning or end
+ * of the other (a source adding extra context, e.g. a city name), or a
+ * single typo apart. Shared by
  * upsert-event.ts's live fallback lookup and
  * scripts/scrapers/merge-duplicate-events.ts's one-off cleanup of rows
  * inserted before that fallback existed, so the two can't silently drift
@@ -104,7 +151,11 @@ export function titlesMatchForDedup(a: string, b: string): boolean {
   const na = normalizeTitleForDedup(a);
   const nb = normalizeTitleForDedup(b);
   if (!na || !nb) return false;
-  return na === nb || na.includes(nb) || nb.includes(na);
+  // Extra context sits at the start or the end of a title. Matching it
+  // anywhere paired "Baba" with "Ali Baba'nın Çiftliği" and "Ayna Konseri"
+  // with "Doğru Kaynana Nasıl Seçilir?".
+  const [short, long] = na.length <= nb.length ? [na, nb] : [nb, na];
+  return long.startsWith(short) || long.endsWith(short) || isOneTypoApart(na, nb);
 }
 
 /**

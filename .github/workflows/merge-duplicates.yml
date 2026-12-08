@@ -1,0 +1,41 @@
+name: Merge duplicate events
+
+# Manual only. Runs scripts/scrapers/merge-duplicate-events.ts against the
+# production database: rows the scraper would now recognise as one event but
+# that were inserted before a matching rule existed.
+#
+# Without "apply" it only lists the clusters it would merge. Read that list
+# first; with "apply" the newer rows of each cluster are deleted.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Delete the duplicates (unchecked: list them only)"
+        type: boolean
+        default: false
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+
+      - name: Merge duplicates
+        run: npx tsx scripts/scrapers/merge-duplicate-events.ts ${{ inputs.apply && '--apply' || '' }}
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
