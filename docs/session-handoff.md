@@ -123,6 +123,17 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   sadece iç saha maçlarında. Bilet linki Passo (`lib/amedspor.ts`'teki `PASSO_URL`, şimdilik
   ana sayfa; Amedspor'un Passo sayfası doğrulanınca oraya bağlanmalı).
   Passo Cloudflare arkasında, kazınmıyor.
+- **Mekân sayfaları (2026-12-08)** — `/mekan/<slug>` ve `/mekanlar`. Slug
+  sütunu yok, mekân adından türetiliyor (`lib/venue-pages.ts`): şehir ön eki
+  atılır, DT/KKM açılır; kaynakların çok farklı yazdığı büyük mekânlar
+  `KNOWN_VENUES` ile tek sayfada toplanır (Sezai Karakoç dört ayrı yazımla
+  geliyordu). Yaklaşan etkinliği olmayan mekân `noindex` ve sitemap dışı.
+  Sayfa altına site bağlantıları (footer) eklendi. Konser/tiyatro başlıkları
+  içinde bulunulan ayı taşıyor (`{ay}`, `lib/category-pages.ts`).
+- **Yerel Supabase portları:** bu makinede 5432x/5532x/5632x aralıkları başka
+  projelerde. Bu projeyi yerelde açmak için `supabase/config.toml`'daki
+  portları geçici olarak 5732x yapıp `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:57321`
+  ile çalıştırın (config değişikliğini commit etmeyin).
 - **Bilinen (yerel):** `next start` ile yerelde arama kutusu ve bazı
   client-side geçişler takılıyor (RSC yanıtı tarayıcıda bitmiyor). Canlıdaki
   kodla da aynısı oluyor, `next dev`'de ve Vercel'de sorun yok.

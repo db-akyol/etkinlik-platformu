@@ -27,8 +27,26 @@ function slugify(input: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+/**
+ * Venues the sources spell too differently for normalisation alone: the
+ * city's main hall arrives as "Sezai Karakoç KKM", "… Kongre ve Kültür
+ * Merkezi", "ÇANDAMED/SEZAİ KARAKOÇ … MERKEZİ" and with a stage name
+ * appended — four pages for the venue people search for most. A name
+ * containing `key` (compared slugified) belongs to `name`. Add an entry only
+ * when the spellings are certainly one place.
+ */
+const KNOWN_VENUES: { key: string; name: string }[] = [
+  { key: "sezai-karakoc", name: "Sezai Karakoç Kültür ve Kongre Merkezi" },
+  { key: "holly-stone", name: "Holly Stone Performance Hall" },
+  { key: "mordem", name: "Mordem Sanat Merkezi" },
+];
+
 /** The name a venue page is titled with: abbreviations spelled out, the redundant city prefix dropped. */
 export function venueDisplayName(name: string): string {
+  const folded = slugify(name);
+  const known = KNOWN_VENUES.find((venue) => folded.includes(venue.key));
+  if (known) return known.name;
+
   // Shorten first: "Diyarbakır DT" must keep its city (it IS the name)
   // before DT is spelled out into two more words.
   return shortVenueName(name.replace(/\s+/g, " ").trim())

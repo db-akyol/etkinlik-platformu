@@ -24,6 +24,20 @@ describe("venueSlug", () => {
   });
 });
 
+describe("known venues", () => {
+  test("every spelling of the main hall is one page", () => {
+    const slug = "sezai-karakoc-kultur-ve-kongre-merkezi";
+    assert.equal(venueSlug("ÇANDAMED/SEZAİ KARAKOÇ KÜLTÜR VE KONGRE MERKEZİ"), slug);
+    assert.equal(venueSlug("Sezai Karakoç Kongre ve Kültür Merkezi"), slug);
+    assert.equal(venueSlug("Diyarbakır Sezai Karakoç KKM"), slug);
+    assert.equal(venueDisplayName("ÇANDAMED/SEZAİ KARAKOÇ KÜLTÜR VE KONGRE MERKEZİ"), "Sezai Karakoç Kültür ve Kongre Merkezi");
+  });
+
+  test("Holly Stone's two spellings are one page", () => {
+    assert.equal(venueSlug("Holly Stone Diyarbakır"), venueSlug("Holly Stone Performance Hall Diyarbakır"));
+  });
+});
+
 describe("groupVenues", () => {
   test("merges rows with one slug under the fullest name", () => {
     const groups = groupVenues([
