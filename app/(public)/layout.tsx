@@ -87,10 +87,25 @@ export default async function PublicLayout({ children }: { children: React.React
           The bottom padding on phones is the tab bar's height. */}
       <main
         id="icerik"
-        className="flex flex-1 flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0"
+        className="flex flex-1 flex-col"
       >
         {children}
       </main>
+      {/* Plain links to the pages worth finding: for visitors who scroll to
+          the end, and for crawlers, which follow links rather than use the
+          calendar. Carries the phone tab bar's bottom padding. */}
+      <footer className="border-t border-line px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-sm text-muted sm:px-6 md:pb-8 lg:px-8">
+        <nav
+          aria-label="Site bağlantıları"
+          className="mx-auto flex w-full max-w-[90rem] flex-wrap gap-x-5 gap-y-2 2xl:max-w-[104rem]"
+        >
+          <Link href="/" className="hover:text-foreground">Tüm etkinlikler</Link>
+          <Link href="/bu-hafta-sonu" className="hover:text-foreground">Bu hafta sonu</Link>
+          <Link href="/kategori/konser" className="hover:text-foreground">Diyarbakır konserleri</Link>
+          <Link href="/kategori/tiyatro" className="hover:text-foreground">Diyarbakır tiyatro oyunları</Link>
+          <Link href="/mekanlar" className="hover:text-foreground">Mekânlar</Link>
+        </nav>
+      </footer>
       <Suspense fallback={null}>
         <BottomNav isLoggedIn={!!user} />
       </Suspense>

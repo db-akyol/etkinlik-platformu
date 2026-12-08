@@ -22,12 +22,12 @@ const UPDATE_NOTE = "Liste günde iki kez güncellenir.";
 const COPY: Record<string, { heading: string; title: string; lead: string }> = {
   konser: {
     heading: "Diyarbakır konserleri",
-    title: "Diyarbakır Konserleri — Yaklaşan Konser Takvimi",
+    title: "Diyarbakır Konserleri — {ay} Konser Takvimi",
     lead: "Diyarbakır'daki yaklaşan konserler: tarih, mekân, fiyat ve bilet bağlantılarıyla.",
   },
   tiyatro: {
     heading: "Diyarbakır tiyatro oyunları",
-    title: "Diyarbakır Tiyatro Oyunları — Yaklaşan Oyunlar ve Seanslar",
+    title: "Diyarbakır Tiyatro Oyunları — {ay} Tiyatro Takvimi",
     lead: "Diyarbakır'da sahnelenecek tiyatro oyunları ve seansları: tarih, mekân, fiyat ve bilet bağlantılarıyla.",
   },
   "stand-up": {
@@ -52,10 +52,16 @@ const COPY: Record<string, { heading: string; title: string; lead: string }> = {
   },
 };
 
-export function categoryPageCopy(slug: string, name: string): CategoryPageCopy {
+/**
+ * "{ay}" in a title becomes the current month ("Aralık 2026"): people search
+ * "diyarbakır konser takvimi" and "aralık konserleri", and a dated title
+ * also reads as current in the results.
+ */
+export function categoryPageCopy(slug: string, name: string, now: Date = new Date()): CategoryPageCopy {
+  const month = new Intl.DateTimeFormat("tr-TR", { month: "long", year: "numeric", timeZone: "Europe/Istanbul" }).format(now);
   const known = COPY[slug];
   if (known) {
-    return { heading: known.heading, title: known.title, description: `${known.lead} ${UPDATE_NOTE}` };
+    return { heading: known.heading, title: known.title.replace("{ay}", month), description: `${known.lead} ${UPDATE_NOTE}` };
   }
   return {
     heading: `Diyarbakır'da ${name.toLocaleLowerCase("tr-TR")} etkinlikleri`,

@@ -9,9 +9,9 @@ import { categoryPageCopy } from "./category-pages";
 
 describe("categoryPageCopy", () => {
   test("uses the hand-written copy for a known category", () => {
-    const copy = categoryPageCopy("konser", "Konser");
+    const copy = categoryPageCopy("konser", "Konser", new Date("2026-12-08T10:00:00Z"));
     assert.equal(copy.heading, "Diyarbakır konserleri");
-    assert.equal(copy.title, "Diyarbakır Konserleri — Yaklaşan Konser Takvimi");
+    assert.equal(copy.title, "Diyarbakır Konserleri — Aralık 2026 Konser Takvimi");
     assert.ok(copy.description.startsWith("Diyarbakır'daki yaklaşan konserler"));
     assert.ok(copy.description.endsWith("Liste günde iki kez güncellenir."));
   });

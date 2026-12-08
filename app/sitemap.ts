@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { getUpcomingFloor } from "@/lib/event-filters";
 import { getSiteUrl } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase/server";
+import { venueSlug } from "@/lib/venue-pages";
 
 // Same reason every public page carries this: the scraper cron writes straight
 // to Supabase twice a day and never goes through Next, so a sitemap generated
@@ -35,11 +36,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("events")
-    .select("id, created_at, category:categories(slug)")
+    .select("id, created_at, category:categories(slug), venue:venues(name)")
     .eq("status", "approved")
     .or(`start_at.gte.${floor},end_at.gte.${floor}`)
     .order("start_at", { ascending: true })
-    .returns<{ id: string; created_at: string | null; category: { slug: string } | null }[]>();
+    .returns<{ id: string; created_at: string | null; category: { slug: string } | null; venue: { name: string } | null }[]>();
 
   if (error) {
     // A sitemap that is missing its event URLs still beats a 500, which some
@@ -65,6 +66,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily",
       priority: 0.9,
     });
+  }
+
+  // Venue pages, likewise only for venues with something coming up.
+  const venueSlugs = [...new Set((data ?? []).flatMap((event) => (event.venue ? [venueSlug(event.venue.name)] : [])))];
+  if (venueSlugs.length > 0) {
+    entries.push({ url: `${base}/mekanlar`, lastModified: new Date(), changeFrequency: "daily", priority: 0.7 });
+  }
+  for (const slug of venueSlugs.filter(Boolean).sort()) {
+    entries.push({ url: `${base}/mekan/${slug}`, lastModified: new Date(), changeFrequency: "daily", priority: 0.8 });
   }
 
   for (const event of data ?? []) {
