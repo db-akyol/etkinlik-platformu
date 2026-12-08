@@ -45,6 +45,11 @@ const COPY: Record<string, { heading: string; title: string; lead: string }> = {
     title: "Diyarbakır Spor Etkinlikleri — Yaklaşan Maçlar ve Etkinlikler",
     lead: "Diyarbakır'daki yaklaşan spor etkinlikleri: tarih, mekân, fiyat ve bilet bağlantılarıyla.",
   },
+  seminer: {
+    heading: "Diyarbakır seminer ve söyleşileri",
+    title: "Diyarbakır Seminer ve Söyleşileri — {ay}",
+    lead: "Diyarbakır'daki yaklaşan seminerler, söyleşiler ve konferanslar: tarih, saat ve mekân bilgileriyle.",
+  },
   fuar: {
     heading: "Diyarbakır fuarları",
     title: "Diyarbakır Fuarları — Yaklaşan Fuar ve Sergiler",

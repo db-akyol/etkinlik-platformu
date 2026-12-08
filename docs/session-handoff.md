@@ -130,6 +130,15 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   geliyordu). Yaklaşan etkinliği olmayan mekân `noindex` ve sitemap dışı.
   Sayfa altına site bağlantıları (footer) eklendi. Konser/tiyatro başlıkları
   içinde bulunulan ayı taşıyor (`{ay}`, `lib/category-pages.ts`).
+- **Dicle Üniversitesi (2026-12-08)** — `scripts/scrapers/dicle-universitesi.ts`,
+  üniversite sitesinin kendi JSON servisinden. Tarih gün olarak geliyor; saat
+  ve salon elle yazılmış metinden okunuyor ("Saat: 13.00 / Yer: …"). Saati
+  yazmayan etkinlikler (çok günlü sempozyumlar) alınmıyor. Fiyat bilinmiyor
+  olarak kalıyor. Konuşmalar yeni "Seminer" kategorisine giriyor; tüm salonlar
+  tek mekân sayfasında (`/mekan/dicle-universitesi`).
+- **Konser başlıkları:** konser sayfalarının `<title>`'ı "<sanatçı> Diyarbakır
+  Konseri – tarih, mekân" (`concertSearchName`, `lib/event-seo.ts`); Search
+  Console'daki sorguların kalıbı bu.
 - **Yerel Supabase portları:** bu makinede 5432x/5532x/5632x aralıkları başka
   projelerde. Bu projeyi yerelde açmak için `supabase/config.toml`'daki
   portları geçici olarak 5732x yapıp `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:57321`

@@ -28,6 +28,7 @@ import { run as runBiletinial } from "./biletinial";
 import { run as runAmedsporTff } from "./amedspor-tff";
 import { run as runBiletix } from "./biletix";
 import { run as runBubilet } from "./bubilet";
+import { run as runDicleUniversitesi } from "./dicle-universitesi";
 import { run as runDiyarbakirBelediye } from "./diyarbakir-belediye";
 import type { ScrapeRunResult } from "./lib/types";
 
@@ -69,6 +70,9 @@ const PARSERS: RegisteredParser[] = [
   // Zero: between seasons, and in weeks where TFF hasn't dated the next
   // home match yet, nothing upcoming is a correct result.
   { name: "tff.org (Amedspor maçları)", run: runAmedsporTff, minExpected: 0 },
+  // Zero: outside term time the university lists little, and only
+  // activities with a stated hour are kept.
+  { name: "Dicle Üniversitesi", run: runDicleUniversitesi, minExpected: 0 },
 ];
 
 /**

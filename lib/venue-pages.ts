@@ -39,6 +39,8 @@ const KNOWN_VENUES: { key: string; name: string }[] = [
   { key: "sezai-karakoc", name: "Sezai Karakoç Kültür ve Kongre Merkezi" },
   { key: "holly-stone", name: "Holly Stone Performance Hall" },
   { key: "mordem", name: "Mordem Sanat Merkezi" },
+  // Every faculty hall and campus stage: one page for the university.
+  { key: "dicle-uni", name: "Dicle Üniversitesi" },
 ];
 
 /** The name a venue page is titled with: abbreviations spelled out, the redundant city prefix dropped. */
