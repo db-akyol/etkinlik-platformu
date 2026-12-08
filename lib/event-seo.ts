@@ -28,6 +28,7 @@ export type SeoEvent = {
   image_url: string | null;
   source_url: string | null;
   venue: SeoVenue | null;
+  category?: { slug: string } | null;
 };
 
 function formatIstanbul(iso: string, options: Intl.DateTimeFormatOptions): string {
@@ -57,10 +58,33 @@ function realDescription(event: Pick<SeoEvent, "title" | "description">): string
   return text && text !== event.title.trim() ? text : null;
 }
 
-/** "Hep Yek – 2 Ekim 2026, Diyarbakır DT" (the layout adds " | Diyarbakır Etkinlik"). */
+/**
+ * A concert's name the way people search for it: "Evgeny Grinko" and
+ * "Rewşan Konseri" both become "… Diyarbakır Konseri". Search Console's
+ * top queries are all "<artist> diyarbakır konseri", which the bare title
+ * never contained. Null when the title already names the city or isn't a
+ * plain artist/concert name we can safely extend.
+ */
+function concertSearchName(title: string): string | null {
+  if (title.toLocaleLowerCase("tr-TR").includes("diyarbakır")) return null;
+  const named = title.match(/^(.+?) +Konseri$/iu);
+  if (named) return `${named[1]} Diyarbakır Konseri`;
+  return /konser/iu.test(title) ? null : `${title} Diyarbakır Konseri`;
+}
+
+/**
+ * "Hep Yek – 2 Ekim 2026, Diyarbakır Devlet Tiyatrosu", or for a concert
+ * "Evgeny Grinko Diyarbakır Konseri – 2 Ekim 2026, Sezai Karakoç …" (the
+ * layout adds " | Diyarbakır Etkinlik").
+ */
 export function eventPageTitle(event: SeoEvent): string {
   const { title } = splitEventTitle(event.title);
   const date = formatIstanbul(event.start_at, { day: "numeric", month: "long", year: "numeric" });
+  const concert = event.category?.slug === "konser" ? concertSearchName(title) : null;
+  if (concert) {
+    // The city is in the name now; the venue doesn't need it appended.
+    return event.venue ? `${concert} – ${date}, ${venueName(event.venue)}` : `${concert} – ${date}`;
+  }
   return `${title} – ${date}, ${placeText(event.venue)}`;
 }
 

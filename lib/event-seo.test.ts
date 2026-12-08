@@ -30,6 +30,25 @@ describe("eventPageTitle", () => {
     assert.equal(eventPageTitle(event), "Jurnal – 2 Ekim 2026, Holly Stone Performance Hall, Diyarbakır");
   });
 
+  test("names a concert the way people search for it", () => {
+    const venue = { ...EVENT.venue, name: "Sezai Karakoç KKM" };
+    const concert = { ...EVENT, venue, category: { slug: "konser" } };
+    assert.equal(
+      eventPageTitle({ ...concert, title: "Evgeny Grinko" }),
+      "Evgeny Grinko Diyarbakır Konseri – 2 Ekim 2026, Sezai Karakoç KKM",
+    );
+    assert.equal(
+      eventPageTitle({ ...concert, title: "Rewşan Konseri" }),
+      "Rewşan Diyarbakır Konseri – 2 Ekim 2026, Sezai Karakoç KKM",
+    );
+  });
+
+  test("leaves a concert title that already names the city, and non-concerts, alone", () => {
+    const concert = { ...EVENT, category: { slug: "konser" } };
+    assert.ok(eventPageTitle({ ...concert, title: "Diyarbakır Senfoni Konseri" }).startsWith("Diyarbakır Senfoni Konseri –"));
+    assert.ok(eventPageTitle({ ...EVENT, title: "Jurnal", category: { slug: "tiyatro" } }).startsWith("Jurnal –"));
+  });
+
   test("falls back to the city when there is no venue", () => {
     assert.equal(eventPageTitle({ ...EVENT, title: "Jurnal", venue: null }), "Jurnal – 2 Ekim 2026, Diyarbakır");
   });
