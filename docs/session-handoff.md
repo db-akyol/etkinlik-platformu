@@ -165,10 +165,13 @@ tasarım" yukarıda).
   deseni kullanılıyor. Scraper tarafında aynı sorun
   `scripts/scrapers/lib/supabase-admin.ts` içinde tip seviyesinde
   adapte edilerek çözülüyor.
-- Public sayfalarda `export const dynamic = "force-dynamic"` var. Sebebi:
-  scraper cron'u Supabase'e doğrudan yazıyor, Next.js'ten hiç geçmiyor, yani
-  `revalidatePath` çağıracak bir istek yok. Bu satır olmadan taze veri
-  Next'in fetch cache'inin arkasında takılı kalabiliyor. **Kaldırmayın.**
+- Public sayfalarda `export const dynamic = "force-dynamic"` var: sayfa
+  oturuma, favorilere ve URL'deki filtrelere bağlı. Herkes için aynı olan
+  veri (şehir, kategoriler, yaklaşan etkinlikler, mekânlar, maçlar) ise
+  `lib/public-data.ts` içinden 5 dakikalık önbellekle okunuyor
+  (`unstable_cache`, etiket `public-data`). Scraper Next.js'ten geçmediği
+  için yeni veri en geç 5 dakikada görünür; admin işlemleri etiketi hemen
+  temizler (`revalidateTag`). Kişiye özel bir okumayı bu dosyaya koymayın.
 
 ## Tekrar tekrar ısıran iki konu
 

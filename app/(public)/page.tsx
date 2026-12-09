@@ -6,13 +6,9 @@ import { buildListingHref } from "@/lib/event-filters";
 import { serializeJsonLd } from "@/lib/event-seo";
 import { getSiteUrl } from "@/lib/site-url";
 
-// Event content here comes from the scraper cron (writes directly to
-// Supabase, bypassing Next.js entirely — there's no request that could ever
-// call revalidatePath for it). Without this, a fresh scrape run's data could
-// sit behind Next's fetch Data Cache indefinitely (a route rendering
-// dynamically due to cookies()/searchParams does NOT by itself guarantee
-// the individual fetch()es inside it are uncached) — force every request to
-// hit Supabase for real, current data.
+// Rendered per request: the page depends on the visitor's session and
+// favorites and on the filters in the URL. The event rows themselves come
+// from a short-lived cache, see lib/public-data.ts.
 export const dynamic = "force-dynamic";
 
 // Every filtered view (?gun=, ?q=, ?fiyat=, ?gorunum=) is the same set of

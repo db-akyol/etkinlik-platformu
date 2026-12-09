@@ -3,24 +3,18 @@ import { notFound } from "next/navigation";
 import AmedsporBanner from "@/components/AmedsporBanner";
 import EventListing, { parseListingParams, type SearchParams } from "@/components/EventListing";
 import { categoryPageCopy } from "@/lib/category-pages";
-import { createClient } from "@/lib/supabase/server";
-import type { Category } from "@/lib/supabase/types";
+import { getCategories, settle } from "@/lib/public-data";
 
-// Same reason as the home page: the scraper writes straight to Supabase, so
-// every request has to read current data.
+// Rendered per request, as the home page is; the event rows come from the
+// cache in lib/public-data.ts.
 export const dynamic = "force-dynamic";
 
 type PageParams = { slug: string };
 
 async function getCategory(slug: string) {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("categories")
-    .select<"id, name, slug", Category>("id, name, slug")
-    .eq("slug", slug)
-    .maybeSingle();
+  const { data, error } = await settle(getCategories());
   if (error) console.error(`[kategori/${slug}] category lookup failed:`, error);
-  return { category: data, error };
+  return { category: data?.find((category) => category.slug === slug) ?? null, error };
 }
 
 export async function generateMetadata({ params }: { params: Promise<PageParams> }): Promise<Metadata> {

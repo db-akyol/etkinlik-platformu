@@ -7,16 +7,13 @@ import { addCalendarDays, getUpcomingFloor, weekendRange } from "@/lib/event-fil
 import { groupSessions } from "@/lib/event-groups";
 import { formatDayHeading, formatDayRange, istanbulDayKey } from "@/lib/format-event";
 import { istanbulTodayDateString } from "@/lib/istanbul-time";
+import { getActiveCity, getUpcomingEvents, settle } from "@/lib/public-data";
 import { createClient } from "@/lib/supabase/server";
-import type { City } from "@/lib/supabase/types";
 
-// "This weekend" moves every week and the scraper writes straight to
-// Supabase, so every request reads current data.
+// Rendered per request: "this weekend" moves every week and the cards show
+// the visitor's favorites. The event rows come from the cache in
+// lib/public-data.ts.
 export const dynamic = "force-dynamic";
-
-// Keep this in sync with EventWithRelations in components/EventCard.tsx.
-const EVENT_SELECT =
-  "*, venue:venues(id, name, address, lat, lng), category:categories(id, name, slug)" as const;
 
 function weekendLabel(): string {
   const { from, to } = weekendRange(istanbulTodayDateString());
@@ -60,31 +57,22 @@ export default async function WeekendPage() {
       data: { user },
     },
     { data: activeCity, error: cityError },
-  ] = await Promise.all([
-    supabase.auth.getUser(),
-    supabase
-      .from("cities")
-      .select<"id, name", Pick<City, "id" | "name">>("id, name")
-      .eq("is_active", true)
-      .limit(1)
-      .maybeSingle(),
-  ]);
+  ] = await Promise.all([supabase.auth.getUser(), settle(getActiveCity())]);
   if (cityError) console.error("[bu-hafta-sonu] active city lookup failed:", cityError);
 
+  // The cached upcoming list (lib/public-data.ts), cut down to the weekend.
   let events: EventWithRelations[] = [];
   let eventsError: unknown = null;
   if (activeCity) {
-    const { data, error } = await supabase
-      .from("events")
-      .select<typeof EVENT_SELECT, EventWithRelations>(EVENT_SELECT)
-      .eq("status", "approved")
-      .eq("city_id", activeCity.id)
-      .gte("start_at", getUpcomingFloor(from))
-      .lt("start_at", getUpcomingFloor(addCalendarDays(to, 1)))
-      .order("start_at", { ascending: true });
+    const { data, error } = await settle(getUpcomingEvents(activeCity.id, getUpcomingFloor(todayKey)));
     if (error) console.error("[bu-hafta-sonu] events query failed:", error);
     eventsError = error;
-    events = data ?? [];
+    const start = getUpcomingFloor(from);
+    const end = getUpcomingFloor(addCalendarDays(to, 1));
+    events = (data ?? []).filter((event) => {
+      const at = new Date(event.start_at).getTime();
+      return at >= new Date(start).getTime() && at < new Date(end).getTime();
+    });
   }
 
   let favoriteIds = new Set<string>();

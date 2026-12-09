@@ -1,7 +1,8 @@
 // app/admin/instagram-actions.ts
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { PUBLIC_DATA_TAG } from "@/lib/public-data";
 import { createClient } from "@/lib/supabase/server";
 import { getAnthropicClient } from "@/lib/anthropic";
 import { extractEventFromImage, type ExtractedEventFields } from "@/lib/instagram-extract";
@@ -159,6 +160,8 @@ export async function createEventFromInstagram(
     }
 
     revalidatePath("/admin");
+    // The public pages read events from a cache: see lib/public-data.ts.
+    revalidateTag(PUBLIC_DATA_TAG);
     return { status: "success", eventId: inserted.id };
   } catch (err) {
     return { status: "error", message: err instanceof Error ? err.message : String(err) };

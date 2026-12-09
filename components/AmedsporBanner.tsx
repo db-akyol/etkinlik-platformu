@@ -3,16 +3,13 @@ import { ExternalIcon } from "@/components/icons";
 import MatchCountdown from "@/components/MatchCountdown";
 import { PASSO_URL } from "@/lib/amedspor";
 import { formatDayLong, formatEventStamp, formatEventTime, istanbulDayKey } from "@/lib/format-event";
-import { createClient } from "@/lib/supabase/server";
-import type { Match } from "@/lib/supabase/types";
+import { getMatchesSince, settle } from "@/lib/public-data";
 
 /** A match stays in the banner this long after kick-off ("Maç başladı"). */
 const SHOW_AFTER_KICKOFF_MS = 2 * 60 * 60 * 1000;
 
-type BannerMatch = Pick<
-  Match,
-  "home_team" | "away_team" | "is_home" | "start_at" | "stadium" | "city" | "competition" | "tentative" | "source_url"
->;
+/** See the cut-off rounding in the component. */
+const CUTOFF_STEP_MS = 5 * 60 * 1000;
 
 /** "1 Kas". */
 function shortDate(iso: string): string {
@@ -28,32 +25,20 @@ function shortDate(iso: string): string {
  * table, which scripts/scrapers/amedspor-tff.ts fills from tff.org.
  */
 export default async function AmedsporBanner() {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("matches")
-    .select("home_team, away_team, is_home, start_at, stadium, city, competition, tentative, source_url")
-    .gt("start_at", new Date(Date.now() - SHOW_AFTER_KICKOFF_MS).toISOString())
-    .order("start_at", { ascending: true })
-    .limit(3)
-    .returns<BannerMatch[]>();
-
-  // A nice-to-have: on failure (or before migration 0005 is applied) the
-  // page just goes without it.
+  // Read from the cache (lib/public-data.ts). The cut-off is rounded down
+  // to five minutes so requests share a cache entry; the exact cut-off is
+  // applied to the result below.
+  const cutoff = Date.now() - SHOW_AFTER_KICKOFF_MS;
+  const since = new Date(cutoff - (cutoff % CUTOFF_STEP_MS)).toISOString();
+  // A nice-to-have: on failure the page just goes without it.
+  const { data, error } = await settle(getMatchesSince(since, 4));
   if (error) console.error("[AmedsporBanner] match lookup failed:", error);
-  const [match, ...later] = data ?? [];
-  if (!match) return null;
 
-  // The home match's own event page, written by the same scraper.
-  let eventId: string | null = null;
-  if (match.is_home) {
-    const { data: event } = await supabase
-      .from("events")
-      .select("id")
-      .eq("status", "approved")
-      .eq("source_url", match.source_url)
-      .maybeSingle<{ id: string }>();
-    eventId = event?.id ?? null;
-  }
+  const [match, ...later] = (data ?? [])
+    .filter((row) => new Date(row.start_at).getTime() > cutoff)
+    .slice(0, 3);
+  if (!match) return null;
+  const eventId = match.eventId;
 
   const place = match.is_home
     ? match.stadium

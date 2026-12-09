@@ -25,12 +25,8 @@ import {
 } from "@/lib/event-filters";
 import { formatDayLong, formatEventDateTime, istanbulDayKey, listingSection } from "@/lib/format-event";
 import { istanbulTodayDateString } from "@/lib/istanbul-time";
+import { getActiveCity, getCategories, getUpcomingEvents, settle } from "@/lib/public-data";
 import { createClient } from "@/lib/supabase/server";
-import type { Category, City } from "@/lib/supabase/types";
-
-// Keep this in sync with EventWithRelations in components/EventCard.tsx.
-const EVENT_SELECT =
-  "*, venue:venues(id, name, address, lat, lng), category:categories(id, name, slug)" as const;
 
 export type SearchParams = { [key: string]: string | string[] | undefined };
 
@@ -77,62 +73,41 @@ export default async function EventListing({
 
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+  // The city, categories and events are the same for every visitor and come
+  // from the cache (lib/public-data.ts). Only the session and the visitor's
+  // favorites are read per request.
   const [
+    {
+      data: { user },
+    },
     { data: activeCity, error: activeCityError },
     { data: categories, error: categoriesError },
-    { data: favoriteRows, error: favoriteRowsError },
-  ] = await Promise.all([
-    supabase
-      .from("cities")
-      .select<"id, name", Pick<City, "id" | "name">>("id, name")
-      .eq("is_active", true)
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from("categories")
-      .select<"id, name, slug", Category>("id, name, slug")
-      .order("name", { ascending: true }),
-    user
-      ? supabase
-          .from("favorites")
-          .select("event_id")
-          .eq("user_id", user.id)
-          .returns<{ event_id: string }[]>()
-      : Promise.resolve({ data: null, error: null }),
-  ]);
+  ] = await Promise.all([supabase.auth.getUser(), settle(getActiveCity()), settle(getCategories())]);
+
+  // Every upcoming event, filtered below in memory: the calendar needs to
+  // know which days have events even while one day is selected, and the
+  // whole city is a few hundred rows at most.
+  const [{ data: favoriteRows, error: favoriteRowsError }, { data: upcoming, error: eventsError }] =
+    await Promise.all([
+      user
+        ? supabase
+            .from("favorites")
+            .select("event_id")
+            .eq("user_id", user.id)
+            .returns<{ event_id: string }[]>()
+        : Promise.resolve({ data: null, error: null }),
+      activeCity
+        ? settle(getUpcomingEvents(activeCity.id, getUpcomingFloor(todayKey)))
+        : Promise.resolve({ data: null, error: null }),
+    ]);
 
   if (activeCityError) console.error("[public/page] active city lookup failed:", activeCityError);
   if (categoriesError) console.error("[public/page] categories lookup failed:", categoriesError);
   if (favoriteRowsError) console.error("[public/page] favorites lookup failed:", favoriteRowsError);
+  if (eventsError) console.error("[public/page] events query failed:", eventsError);
 
   const favoriteEventIds = new Set((favoriteRows ?? []).map((row) => row.event_id));
-
-  let events: EventWithRelations[] = [];
-  let eventsError: { message: string } | null = null;
-
-  if (activeCity) {
-    // Every upcoming event, filtered below in memory: the calendar needs to
-    // know which days have events even while one day is selected, and the
-    // whole city is a few hundred rows at most.
-    const { data, error } = await supabase
-      .from("events")
-      .select<typeof EVENT_SELECT, EventWithRelations>(EVENT_SELECT)
-      .eq("status", "approved")
-      .eq("city_id", activeCity.id)
-      .gte("start_at", getUpcomingFloor(todayKey))
-      .order("start_at", { ascending: true });
-
-    if (error) {
-      console.error("[public/page] events query failed:", error);
-      eventsError = error;
-    } else {
-      events = data ?? [];
-    }
-  }
+  const events: EventWithRelations[] = upcoming ?? [];
 
   // Search and price are properties of a single session, so they filter
   // before grouping. Category and day are then applied per show, each

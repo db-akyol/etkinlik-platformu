@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { type EventWithRelations } from "@/components/EventCard";
 import EventMap from "@/components/EventMap";
 import FavoriteButton from "@/components/FavoriteButton";
 import PosterImage from "@/components/PosterImage";
@@ -18,6 +17,7 @@ import {
 } from "@/lib/format-event";
 import { PASSO_URL, TFF_MATCH_URL_PREFIX } from "@/lib/amedspor";
 import { getSiteUrl } from "@/lib/site-url";
+import { getApprovedEvent as getCachedApprovedEvent, settle } from "@/lib/public-data";
 import { createClient } from "@/lib/supabase/server";
 import { venueSlug } from "@/lib/venue-pages";
 import type { EventRow } from "@/lib/supabase/types";
@@ -31,23 +31,12 @@ import type { EventRow } from "@/lib/supabase/types";
 // every request to hit Supabase for real, current data.
 export const dynamic = "force-dynamic";
 
-// Keep this in sync with EventWithRelations in components/EventCard.tsx.
-const EVENT_SELECT =
-  "*, venue:venues(id, name, address, lat, lng), category:categories(id, name, slug)" as const;
-
 type PageParams = { id: string };
 
+/** The event, from the cache (lib/public-data.ts). */
 async function getApprovedEvent(id: string) {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("events")
-    .select<typeof EVENT_SELECT, EventWithRelations>(EVENT_SELECT)
-    .eq("id", id)
-    .eq("status", "approved")
-    .maybeSingle();
-
+  const { data, error } = await settle(getCachedApprovedEvent(id));
   if (error) console.error(`[etkinlik/${id}] event lookup failed:`, error);
-
   return { event: data, error };
 }
 

@@ -1,7 +1,8 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
+import { PUBLIC_DATA_TAG } from "@/lib/public-data";
 import { createClient } from "@/lib/supabase/server";
 import type { EventRow } from "@/lib/supabase/types";
 import { parseEventForm, resolveCityId } from "./event-form";
@@ -32,6 +33,8 @@ export async function approveEvent(id: string) {
   }
 
   revalidatePath("/admin");
+  // The public pages read events from a cache: see lib/public-data.ts.
+  revalidateTag(PUBLIC_DATA_TAG);
 }
 
 export async function rejectEvent(id: string) {
@@ -46,6 +49,8 @@ export async function rejectEvent(id: string) {
   }
 
   revalidatePath("/admin");
+  // The public pages read events from a cache: see lib/public-data.ts.
+  revalidateTag(PUBLIC_DATA_TAG);
 }
 
 export async function createEvent(formData: FormData) {
@@ -81,6 +86,8 @@ export async function createEvent(formData: FormData) {
   }
 
   revalidatePath("/admin");
+  // The public pages read events from a cache: see lib/public-data.ts.
+  revalidateTag(PUBLIC_DATA_TAG);
   redirect("/admin");
 }
 
@@ -116,6 +123,8 @@ export async function updateEvent(id: string, formData: FormData) {
   }
 
   revalidatePath("/admin");
+  // The public pages read events from a cache: see lib/public-data.ts.
+  revalidateTag(PUBLIC_DATA_TAG);
   revalidatePath(`/admin/events/${id}/edit`);
   redirect("/admin");
 }
