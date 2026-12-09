@@ -1,6 +1,8 @@
 import Link from "next/link";
 import FavoriteButton from "@/components/FavoriteButton";
+import MatchPoster, { matchSides } from "@/components/MatchPoster";
 import PosterImage from "@/components/PosterImage";
+import { TFF_MATCH_URL_PREFIX } from "@/lib/amedspor";
 import { isFreePrice } from "@/lib/event-filters";
 import {
   cardVenueLine,
@@ -57,6 +59,8 @@ export default function EventCard({
     : badge.soon
       ? badge.text
       : `${formatDayChip(istanbulDayKey(event.start_at)).weekday} ${time}`;
+  // A match has no artwork; it gets a drawn poster instead of the plain tile.
+  const sides = event.source_url?.startsWith(TFF_MATCH_URL_PREFIX) ? matchSides(title) : null;
   const price = formatEventPrice(event.price);
   const isFree = isFreePrice(event.price);
   // The venue page's name, so a hall reads the same on every card however
@@ -83,11 +87,15 @@ export default function EventCard({
           priority={priority}
           hoverZoom
           fallback={
-            <div className="flex h-full w-full items-center justify-center bg-linear-to-br from-dicle-soft to-surface-muted px-4 text-center">
-              <span className="font-display text-lg font-bold text-muted">
-                {event.category?.name ?? "Etkinlik"}
-              </span>
-            </div>
+            sides ? (
+              <MatchPoster home={sides[0]} away={sides[1]} />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center bg-linear-to-br from-dicle-soft to-surface-muted px-4 text-center">
+                <span className="font-display text-lg font-bold text-muted">
+                  {event.category?.name ?? "Etkinlik"}
+                </span>
+              </div>
+            )
           }
         />
 

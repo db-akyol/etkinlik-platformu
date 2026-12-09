@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import EventMap from "@/components/EventMap";
 import FavoriteButton from "@/components/FavoriteButton";
+import MatchPoster, { matchSides } from "@/components/MatchPoster";
 import PosterImage from "@/components/PosterImage";
 import { ChevronLeftIcon, ExternalIcon } from "@/components/icons";
 import { getUpcomingFloor, isFreePrice } from "@/lib/event-filters";
@@ -161,6 +162,7 @@ export default async function EventDetailPage({
   }
 
   const { title, subtitle } = splitEventTitle(event.title);
+  const matchPosterSides = event.source_url?.startsWith(TFF_MATCH_URL_PREFIX) ? matchSides(title) : null;
   const dayKey = istanbulDayKey(event.start_at);
   // Some sources send the start time again as the end time when they have
   // no real one; an end that isn't after the start is treated as absent.
@@ -204,11 +206,15 @@ export default async function EventDetailPage({
             alt={`${title} afişi`}
             priority
             fallback={
-              <div className="flex h-full w-full items-center justify-center bg-linear-to-br from-dicle to-dicle-dim px-2 text-center">
-                <span className="font-display text-base font-bold text-on-dicle md:text-2xl">
-                  {event.category?.name ?? "Etkinlik"}
-                </span>
-              </div>
+              matchPosterSides ? (
+                <MatchPoster home={matchPosterSides[0]} away={matchPosterSides[1]} />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-linear-to-br from-dicle to-dicle-dim px-2 text-center">
+                  <span className="font-display text-base font-bold text-on-dicle md:text-2xl">
+                    {event.category?.name ?? "Etkinlik"}
+                  </span>
+                </div>
+              )
             }
           />
         </div>
