@@ -35,11 +35,11 @@ describe("eventPageTitle", () => {
     const concert = { ...EVENT, venue, category: { slug: "konser" } };
     assert.equal(
       eventPageTitle({ ...concert, title: "Evgeny Grinko" }),
-      "Evgeny Grinko Diyarbakır Konseri – 2 Ekim 2026, Sezai Karakoç KKM",
+      "Evgeny Grinko Diyarbakır Konseri – 2 Ekim 2026, Sezai Karakoç Kültür ve Kongre Merkezi",
     );
     assert.equal(
       eventPageTitle({ ...concert, title: "Rewşan Konseri" }),
-      "Rewşan Diyarbakır Konseri – 2 Ekim 2026, Sezai Karakoç KKM",
+      "Rewşan Diyarbakır Konseri – 2 Ekim 2026, Sezai Karakoç Kültür ve Kongre Merkezi",
     );
   });
 

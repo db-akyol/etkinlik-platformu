@@ -13,6 +13,7 @@
 
 import { parsePriceTL } from "./event-filters";
 import { formatEventTime, splitEventTitle } from "./format-event";
+import { venueDisplayName } from "./venue-pages";
 
 const CITY = "Diyarbakır";
 const MAX_DESCRIPTION = 160;
@@ -37,7 +38,8 @@ function formatIstanbul(iso: string, options: Intl.DateTimeFormatOptions): strin
 
 /** "Diyarbakır DT" → "Diyarbakır Devlet Tiyatrosu": people search for the name, not the abbreviation. */
 function venueName(venue: SeoVenue): string {
-  return venue.name.replace(/\sDT$/u, " Devlet Tiyatrosu");
+  // The venue page's name: one spelling per venue, abbreviations spelled out.
+  return venueDisplayName(venue.name);
 }
 
 /** The venue, with the city added when its name doesn't already say it. */
