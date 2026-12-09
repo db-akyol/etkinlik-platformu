@@ -13,6 +13,7 @@ import {
   splitEventTitle,
 } from "@/lib/format-event";
 import type { Category, EventRow, Venue } from "@/lib/supabase/types";
+import { venueDisplayName } from "@/lib/venue-pages";
 
 /**
  * An event row joined with its venue and category, as returned by the
@@ -58,7 +59,9 @@ export default function EventCard({
       : `${formatDayChip(istanbulDayKey(event.start_at)).weekday} ${time}`;
   const price = formatEventPrice(event.price);
   const isFree = isFreePrice(event.price);
-  const venueLine = event.venue?.name ? cardVenueLine(event.venue.name, subtitle) : null;
+  // The venue page's name, so a hall reads the same on every card however
+  // the source spelled it ("ÇANDAMED/SEZAİ KARAKOÇ …", "Sezai Karakoç KKM").
+  const venueLine = event.venue?.name ? cardVenueLine(venueDisplayName(event.venue.name), subtitle) : null;
 
   return (
     <article className="group relative flex min-w-0 flex-col gap-2.5">

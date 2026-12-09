@@ -14,6 +14,11 @@ describe("venueSlug", () => {
 
   test("gives different spellings of a venue the same slug", () => {
     assert.equal(venueSlug("Diyarbakır Mordem Sanat Merkezi"), venueSlug("Mordem Sanat Merkezi"));
+    assert.equal(venueSlug("Cahit Sıtkı"), venueSlug("DT Cahit Sıtkı Tarancı Kültür Merkezi"));
+    assert.equal(
+      venueDisplayName("Cahit Sıtkı Tarancı Kültür Merkezi Koro Salonu"),
+      "Cahit Sıtkı Tarancı Kültür Merkezi",
+    );
     assert.equal(venueSlug("Diyarbakır Sezai Karakoç KKM"), venueSlug("Sezai Karakoç Kültür ve Kongre Merkezi"));
   });
 
