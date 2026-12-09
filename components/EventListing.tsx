@@ -23,7 +23,13 @@ import {
   parseDayParam,
   type ListingParams,
 } from "@/lib/event-filters";
-import { formatDayLong, formatEventDateTime, istanbulDayKey, listingSection } from "@/lib/format-event";
+import {
+  formatDayLong,
+  formatEventDateTime,
+  istanbulDayKey,
+  listingSection,
+  splitEventTitle,
+} from "@/lib/format-event";
 import { istanbulTodayDateString } from "@/lib/istanbul-time";
 import { getActiveCity, getCategories, getUpcomingEvents, settle } from "@/lib/public-data";
 import { createClient } from "@/lib/supabase/server";
@@ -170,7 +176,7 @@ export default async function EventListing({
       id: session.id,
       lat: session.venue!.lat!,
       lng: session.venue!.lng!,
-      title: session.title,
+      title: splitEventTitle(session.title).title,
       subtitle: `${formatEventDateTime(session.start_at)} · ${session.venue!.name}`,
       href: `/etkinlik/${session.id}`,
     }));

@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
 import {
+  displayTitle,
   cardVenueLine,
   listingSection,
   formatDayChip,
@@ -94,6 +95,64 @@ describe("splitEventTitle", () => {
       title: "JAVADOFF - We Don't Say I Love You",
       subtitle: null,
     });
+  });
+
+  test("gives a title in capitals its normal spelling", () => {
+    assert.deepEqual(splitEventTitle("ALACALI ŞEMSİYE"), { title: "Alacalı Şemsiye", subtitle: null });
+    assert.deepEqual(splitEventTitle("GRÖNHOLM METODU - DİYARBAKIR DT - 22.DOA"), {
+      title: "Grönholm Metodu",
+      subtitle: "Diyarbakır Devlet Tiyatrosu",
+    });
+  });
+});
+
+describe("displayTitle", () => {
+  // Every title here was on the live site on 2026-12-09.
+  const cases: [string, string][] = [
+    ["ACİL DURUMLARDA AÇILACAK MEKTUP", "Acil Durumlarda Açılacak Mektup"],
+    ["HEKİM; YAŞAM, ÖLÜM, İNSANLIK", "Hekim; Yaşam, Ölüm, İnsanlık"],
+    ["SAZIM, MÜRŞİDİM", "Sazım, Mürşidim"],
+    ["HAWA'YI YAZMAK", "Hawa'yı Yazmak"],
+    ["GÜN EKSİLMESİN PENCEREMDEN", "Gün Eksilmesin Penceremden"],
+    ["KEŞİF", "Keşif"],
+    // A plain I after a front vowel is not a Turkish ı.
+    ["BORDERLINE", "Borderline"],
+    ["BORDERLİNE", "Borderline"],
+    // Kurdish titles: I pairs with i, and the particle stays small.
+    ["PAPÛCÊ MIN Ê RINDEKÎ", "Papûcê Min ê Rindekî"],
+    ["SERPÊHATIYÊ NIKOYÊ ŞILBIK", "Serpêhatiyê Nikoyê Şilbik"],
+    ["DESTANA MORAŞÎNE", "Destana Moraşîne"],
+    // Abbreviations keep their capitals; "ve" goes small.
+    ["PALYAÇO BAR - DİYARBAKIR DT", "Palyaço Bar - Diyarbakır DT"],
+    ["KÜLTÜR VE SANAT GÜNLERİ", "Kültür ve Sanat Günleri"],
+    // Capitals followed by a normally written part.
+    [
+      "GİZLİ BAHÇE'NİN BEZELYESİ (Filozof Çocuklar Projesi)",
+      "Gizli Bahçe'nin Bezelyesi (Filozof Çocuklar Projesi)",
+    ],
+  ];
+  for (const [input, expected] of cases) {
+    test(`"${input}" reads "${expected}"`, () => {
+      assert.equal(displayTitle(input), expected);
+    });
+  }
+
+  test("leaves normally written titles alone", () => {
+    for (const title of [
+      "Evgeny Grinko Konseri",
+      "JAVADOFF - We Don't Say I Love You",
+      "ZEDİ|RNBESK",
+      "Yılbaşı Özel - DJ Leila & DJ Rio",
+      "Pop Delisi: %100 Türkçe Pop Partisi",
+    ]) {
+      assert.equal(displayTitle(title), title);
+    }
+  });
+
+  test("leaves very short titles alone", () => {
+    // "JIN" is Kurdish, "Jın" would be wrong, and nothing in three letters says which.
+    assert.equal(displayTitle("JIN"), "JIN");
+    assert.equal(displayTitle("JÎN"), "JÎN");
   });
 });
 

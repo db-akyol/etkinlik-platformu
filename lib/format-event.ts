@@ -184,18 +184,94 @@ function capitalizeTr(word: string): string {
   return lower.charAt(0).toLocaleUpperCase("tr-TR") + lower.slice(1);
 }
 
+/** A word written wholly in capitals, with optional punctuation around it: "MEKTUP", "(BAHÇE'NİN", "ÖLÜM,". */
+const CAPITALS_WORD = /^[^\p{L}\p{N}]*\p{Lu}+(?:['’-]\p{Lu}+)*[^\p{L}\p{N}]*$/u;
+const VOWELS = "AEIİOÖUÜÊÎÛ";
+const FRONT_VOWELS = "EİÖÜÊÎ";
+/** Stay small inside a title. */
+const SMALL_WORDS = new Set(["ve", "ile", "veya"]);
+
+function countLetters(text: string): number {
+  return text.match(/\p{L}/gu)?.length ?? 0;
+}
+
+/**
+ * Lowercases a word written in capitals. Turkish rules, except for a plain
+ * "I": it becomes "i" where it cannot be a Turkish "ı" — in a Kurdish title
+ * (`plainI`), or right after a front vowel, which vowel harmony rules out
+ * ("BORDERLINE"; compare "AÇILACAK", "İNSANLIK").
+ */
+function lowerCapitals(word: string, plainI: boolean): string {
+  let out = "";
+  let lastVowel = "";
+  for (const ch of word) {
+    if (ch === "I") out += plainI || FRONT_VOWELS.includes(lastVowel) ? "i" : "ı";
+    else out += ch.toLocaleLowerCase("tr-TR");
+    if (VOWELS.includes(ch)) lastVowel = ch;
+  }
+  return out;
+}
+
+/**
+ * A title as it is shown: sources that write titles in capitals ("ACİL
+ * DURUMLARDA AÇILACAK MEKTUP") get normal spelling ("Acil Durumlarda
+ * Açılacak Mektup"). Display only — the stored title, which dedup is keyed
+ * on, is untouched.
+ *
+ * Applies when the whole title is in capitals, or two words in a row are;
+ * a single capitalised word in a normal title is someone's styling
+ * ("JAVADOFF - We Don't Say I Love You") and stays. Titles under four
+ * letters stay too: nothing in "JIN" says whether it is Turkish or Kurdish.
+ * Abbreviations without a vowel keep their capitals ("DT", "DJ").
+ */
+export function displayTitle(title: string): string {
+  if (countLetters(title) < 4) return title;
+
+  const parts = title.split(/(\s+)/);
+  const isCapitals = (part: string) => CAPITALS_WORD.test(part);
+  const allCapitals = !/\p{Ll}/u.test(title);
+  const words = parts.filter((part) => part.trim() !== "");
+  const hasRun = words.some(
+    (word, i) =>
+      i > 0 && isCapitals(word) && isCapitals(words[i - 1]) && countLetters(word) >= 2 && countLetters(words[i - 1]) >= 2,
+  );
+  if (!allCapitals && !hasRun) return title;
+
+  // Kurdish spelling pairs I with i; its circumflexed vowels give it away.
+  const plainI = /[ÊÎÛ]/u.test(title);
+  let first = true;
+  return parts
+    .map((part) => {
+      if (part.trim() === "") return part;
+      const isFirst = first;
+      first = false;
+      if (!isCapitals(part)) return part;
+
+      const letters = countLetters(part);
+      if (letters === 1) return allCapitals && !isFirst ? lowerCapitals(part, plainI) : part;
+      if (letters <= 3 && ![...part].some((ch) => VOWELS.includes(ch))) return part;
+
+      const lower = lowerCapitals(part, plainI);
+      if (!isFirst && SMALL_WORDS.has(lower)) return lower;
+      // The first letter is already the right capital: keep the source's.
+      const at = part.search(/\p{L}/u);
+      return lower.slice(0, at) + part[at] + lower.slice(at + 1);
+    })
+    .join("");
+}
+
 /**
  * Splits the festival suffix off Devlet Tiyatroları listings:
  * "Hep Yek - İSTANBUL DT - 22.DOA" → { title: "Hep Yek",
- * subtitle: "İstanbul Devlet Tiyatrosu" }. Any other title passes through
- * with no subtitle. Display only — the stored title (and the dedup logic
- * keyed on it) is untouched.
+ * subtitle: "İstanbul Devlet Tiyatrosu" }. Any other title has no
+ * subtitle. Either way the title goes through `displayTitle`. Display only
+ * — the stored title (and the dedup logic keyed on it) is untouched.
  */
 export function splitEventTitle(title: string): { title: string; subtitle: string | null } {
   const match = title.match(/^(.+?)\s+-\s+([A-ZÇĞİÖŞÜ]+(?:\s[A-ZÇĞİÖŞÜ]+)*)\s+DT\s+-\s+\d+\.\s*DOA$/u);
-  if (!match) return { title, subtitle: null };
+  if (!match) return { title: displayTitle(title), subtitle: null };
   const city = match[2].split(" ").map(capitalizeTr).join(" ");
-  return { title: match[1], subtitle: `${city} Devlet Tiyatrosu` };
+  return { title: displayTitle(match[1]), subtitle: `${city} Devlet Tiyatrosu` };
 }
 
 /**
