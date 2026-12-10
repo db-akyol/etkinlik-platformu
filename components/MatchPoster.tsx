@@ -1,8 +1,7 @@
 /**
- * The poster for a football match, which has no artwork of its own: a
- * shield in Amedspor's green, red and white over a pitch, with the two
- * sides' names. Drawn here rather than using the club's crest, which is
- * the club's to license.
+ * The poster for a football match, which has no artwork of its own:
+ * Amedspor's crest (public/amedspor-logo.png) over a pitch, with the two
+ * sides' names.
  *
  * Sizes follow the tile (container query units), so the same component
  * fills a listing card and the event page's larger poster.
@@ -38,34 +37,15 @@ export default function MatchPoster({ home, away }: { home: string; away: string
       </svg>
       <div aria-hidden="true" className="absolute inset-0 bg-linear-to-b from-black/10 via-transparent to-black/45" />
 
-      <svg aria-hidden="true" viewBox="0 0 64 72" className="relative w-[34cqw] drop-shadow-lg">
-        <defs>
-          <clipPath id="match-poster-shield">
-            <path d="M32 2 60 10v26c0 17-11.5 27.5-28 34C15.5 63.5 4 53 4 36V10z" />
-          </clipPath>
-        </defs>
-        <g clipPath="url(#match-poster-shield)">
-          <rect width="32" height="72" fill="#12824a" />
-          <rect x="32" width="32" height="72" fill="#c8202f" />
-          <rect y="24" width="64" height="22" fill="#fff" />
-        </g>
-        <path
-          d="M32 2 60 10v26c0 17-11.5 27.5-28 34C15.5 63.5 4 53 4 36V10z"
-          fill="none"
-          stroke="#fff"
-          strokeWidth="3"
-          strokeLinejoin="round"
-        />
-        {/* A ball on the white band. */}
-        <circle cx="32" cy="35" r="8.5" fill="#fff" stroke="#14202b" strokeWidth="1.5" />
-        <path d="m32 30.5 4.3 3.1-1.65 5.05h-5.3L27.7 33.6z" fill="#14202b" />
-        <path
-          d="M32 30.5v-4M36.3 33.6l3.8-1.3M34.65 38.65l2.4 3.3M29.35 38.65l-2.4 3.3M27.7 33.6l-3.8-1.3"
-          stroke="#14202b"
-          strokeWidth="1.3"
-          strokeLinecap="round"
-        />
-      </svg>
+      {/* eslint-disable-next-line @next/next/no-img-element -- a small static file; the image optimizer adds nothing */}
+      <img
+        src="/amedspor-logo.png"
+        alt=""
+        width={277}
+        height={381}
+        decoding="async"
+        className="relative h-auto w-[36cqw] drop-shadow-lg"
+      />
 
       <p className="font-display relative mt-[5cqw] flex w-full flex-col items-center px-[6cqw] text-center leading-[1.05] font-extrabold tracking-tight">
         <span className="max-w-full truncate text-[11cqw]">{home}</span>
