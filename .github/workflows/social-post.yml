@@ -1,0 +1,42 @@
+name: Draw weekend post
+
+# Manual only. Draws this weekend's Instagram carousel and its caption from
+# the production database (scripts/social/generate.ts) and keeps them as a
+# build artifact. Nothing is posted from here.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Draw slides
+        run: npx tsx scripts/social/generate.ts social-out
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
+      - name: Keep slides
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekend-post
+          path: social-out
+          if-no-files-found: error
+          retention-days: 14

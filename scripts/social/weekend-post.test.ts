@@ -1,0 +1,119 @@
+// See lib/istanbul-time.test.ts for why the runtime timezone is pinned.
+process.env.TZ = "America/New_York";
+
+import assert from "node:assert/strict";
+import test, { describe } from "node:test";
+
+import {
+  buildCaption,
+  buildWeekendPost,
+  paginate,
+  ROWS_PER_SLIDE,
+  type PostEvent,
+  type WeekendPost,
+} from "./weekend-post";
+
+const event = (title: string, start_at: string, extra: Partial<PostEvent> = {}): PostEvent => ({
+  title,
+  start_at,
+  price: null,
+  venue_id: "v1",
+  venue: { name: "Sezai Karakoç KKM" },
+  ...extra,
+});
+
+describe("buildWeekendPost", () => {
+  test("lists each day's shows in start order, in display spelling", () => {
+    const post = buildWeekendPost(
+      [
+        event("Soner Sarıkabadayı", "2026-12-13T18:00:00.000Z", { price: "1.500 TL" }),
+        event("KEŞİF", "2026-12-12T12:00:00.000Z", { price: "Ücretsiz" }),
+        event("Babetna Konseri", "2026-12-12T18:00:00.000Z", { venue_id: "v2", venue: { name: "Zaz Bistro Diyarbakır" } }),
+      ],
+      "2026-12-12",
+      "2026-12-13",
+    );
+    assert.equal(post.range, "12 – 13 Aralık");
+    assert.equal(post.total, 3);
+    assert.deepEqual(
+      post.days.map((day) => [day.label, day.items.map((item) => `${item.time} ${item.title}`)]),
+      [
+        ["12 Aralık Cumartesi", ["15:00 Keşif", "21:00 Babetna Konseri"]],
+        ["13 Aralık Pazar", ["21:00 Soner Sarıkabadayı"]],
+      ],
+    );
+    assert.equal(post.days[0].items[0].venue, "Sezai Karakoç Kültür ve Kongre Merkezi");
+    assert.equal(post.days[0].items[0].free, true);
+    assert.equal(post.days[1].items[0].price, "1.500 TL");
+  });
+
+  test("shows a play with two sessions on a day once, at its first hour", () => {
+    const post = buildWeekendPost(
+      [event("Pinokyo", "2026-12-13T13:00:00.000Z"), event("Pinokyo", "2026-12-13T10:00:00.000Z")],
+      "2026-12-12",
+      "2026-12-13",
+    );
+    assert.deepEqual(post.days.map((day) => day.items.map((item) => item.time)), [["13:00"]]);
+  });
+});
+
+const postOf = (counts: number[]): WeekendPost => {
+  const days = counts.map((count, d) => ({
+    key: `2026-12-1${d}`,
+    label: `Gün ${d + 1}`,
+    items: Array.from({ length: count }, (_, i) => ({
+      time: "20:00",
+      title: `Etkinlik ${d + 1}.${i + 1}`,
+      venue: "Mekân",
+      price: null,
+      free: false,
+    })),
+  }));
+  return { range: "12 – 13 Aralık", days, total: counts.reduce((a, b) => a + b, 0) };
+};
+
+describe("paginate", () => {
+  test("repeats a day's heading when it runs over a slide", () => {
+    const { lists, left } = paginate(postOf([6]));
+    assert.equal(left, 0);
+    assert.deepEqual(
+      lists.map((rows) => rows.map((row) => (row.kind === "day" ? `# ${row.label}${row.continued ? " +" : ""}` : row.item.title))),
+      [
+        ["# Gün 1", "Etkinlik 1.1", "Etkinlik 1.2", "Etkinlik 1.3", "Etkinlik 1.4"],
+        ["# Gün 1 +", "Etkinlik 1.5", "Etkinlik 1.6"],
+      ],
+    );
+  });
+
+  test("never ends a slide on a heading", () => {
+    // Four rows used by day one: day two's heading alone would fit, its first event would not.
+    const { lists } = paginate(postOf([3, 2]));
+    for (const rows of lists) {
+      assert.ok(rows.length <= ROWS_PER_SLIDE);
+      assert.equal(rows[rows.length - 1].kind, "item");
+    }
+    assert.equal(lists.length, 2);
+  });
+
+  test("stops at the slide limit and counts what is left", () => {
+    const { lists, left } = paginate(postOf([20]), 2);
+    assert.equal(lists.length, 2);
+    assert.equal(left, 20 - 8);
+  });
+});
+
+describe("buildCaption", () => {
+  test("names the weekend, lists the events and points to the site", () => {
+    const caption = buildCaption(postOf([2, 1]));
+    assert.match(caption, /^Bu hafta sonu Diyarbakır'da ne var\? \(12 – 13 Aralık\)/);
+    assert.match(caption, /• 20:00 Etkinlik 1\.2 — Mekân/);
+    assert.match(caption, /diyarbakiretkinlik\.vercel\.app/);
+    assert.match(caption, /#diyarbakır/);
+  });
+
+  test("stays under Instagram's limit and says how many are left out", () => {
+    const caption = buildCaption(postOf([80, 80]));
+    assert.ok(caption.length <= 2200, `caption is ${caption.length} characters`);
+    assert.match(caption, /… ve \d+ etkinlik daha\./);
+  });
+});
