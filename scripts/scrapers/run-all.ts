@@ -21,6 +21,7 @@
  *     non-optional on `source_url` — see lib/types.ts).
  * -----------------------------------------------------------------------------
  */
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,6 +31,7 @@ import { run as runBiletix } from "./biletix";
 import { run as runBubilet } from "./bubilet";
 import { run as runDicleUniversitesi } from "./dicle-universitesi";
 import { run as runDiyarbakirBelediye } from "./diyarbakir-belediye";
+import { SourceUnreachableError } from "./lib/fetch-retry";
 import type { ScrapeRunResult } from "./lib/types";
 
 type Parser = () => Promise<ScrapeRunResult>;
@@ -92,10 +94,52 @@ export function findSilentFailures(
     );
 }
 
+/**
+ * How many runs in a row a source may be unreachable before the run fails.
+ * At two runs a day this is two days: a server that misses one run is noise
+ * (a red run and an email for nothing), one that stays away is a real
+ * problem.
+ */
+export const UNREACHABLE_RUNS_BEFORE_FAILURE = 4;
+
+/**
+ * Updates the per-source count of consecutive unreachable runs. `failing`
+ * lists the sources that have now been away too long. A source that
+ * answered this run, or is no longer registered, loses its count.
+ */
+export function trackUnreachable(
+  previous: Record<string, number>,
+  unreachableNow: string[],
+  registered: string[],
+): { counts: Record<string, number>; failing: string[] } {
+  const counts: Record<string, number> = {};
+  for (const name of unreachableNow) {
+    if (registered.includes(name)) counts[name] = (previous[name] ?? 0) + 1;
+  }
+  const failing = Object.keys(counts).filter((name) => counts[name] >= UNREACHABLE_RUNS_BEFORE_FAILURE);
+  return { counts, failing };
+}
+
+/**
+ * The counts live in a small JSON file the workflow carries from run to run
+ * (SCRAPE_STATE_FILE, see .github/workflows/scrape.yml). Without one — a
+ * local run — every run starts from zero.
+ */
+function readUnreachableCounts(file: string | undefined): Record<string, number> {
+  if (!file) return {};
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
 async function main() {
   console.log(`Running ${PARSERS.length} scraper(s)...\n`);
 
   const results: { summary: ScrapeRunResult; minExpected: number }[] = [];
+  const unreachable: string[] = [];
 
   for (const parser of PARSERS) {
     try {
@@ -105,6 +149,18 @@ async function main() {
       // A parser throwing entirely (e.g. the target site is down, or the
       // page structure changed enough that waitForSelector times out) should
       // not stop the remaining parsers from running.
+      if (err instanceof SourceUnreachableError) {
+        // Not an error yet: see UNREACHABLE_RUNS_BEFORE_FAILURE.
+        console.warn(`Source unreachable (${parser.name}): ${err.message}`);
+        unreachable.push(parser.name);
+        results.push({
+          summary: { source: `${parser.name} (unreachable)`, found: 0, upserted: 0, errors: 0 },
+          // Nothing was read, so "suspiciously empty" does not apply.
+          minExpected: 0,
+        });
+        console.log("");
+        continue;
+      }
       console.error(`Parser crashed (${parser.name}):`, err);
       results.push({
         summary: {
@@ -136,7 +192,24 @@ async function main() {
     for (const problem of silentFailures) console.error(`  ${problem}`);
   }
 
-  if (totalErrors > 0 || silentFailures.length > 0) {
+  const stateFile = process.env.SCRAPE_STATE_FILE;
+  const { counts, failing } = trackUnreachable(
+    readUnreachableCounts(stateFile),
+    unreachable,
+    PARSERS.map((parser) => parser.name),
+  );
+  if (stateFile) writeFileSync(stateFile, JSON.stringify(counts));
+  for (const name of unreachable) {
+    // ::warning:: shows on the run's summary page without failing it.
+    console.log(
+      `::warning::${name} could not be reached (run ${counts[name]} of ${UNREACHABLE_RUNS_BEFORE_FAILURE} before this fails the workflow).`,
+    );
+  }
+  if (failing.length > 0) {
+    console.error(`\nUnreachable for ${UNREACHABLE_RUNS_BEFORE_FAILURE}+ runs in a row: ${failing.join(", ")}`);
+  }
+
+  if (totalErrors > 0 || silentFailures.length > 0 || failing.length > 0) {
     if (totalErrors > 0) {
       console.log(`\n${totalErrors} total error(s) across all parsers.`);
     }

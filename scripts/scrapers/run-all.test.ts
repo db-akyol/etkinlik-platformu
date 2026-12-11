@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { findSilentFailures } from "./run-all";
+import { findSilentFailures, trackUnreachable, UNREACHABLE_RUNS_BEFORE_FAILURE } from "./run-all";
 import type { ScrapeRunResult } from "./lib/types";
 
 const summary = (source: string, found: number): ScrapeRunResult => ({
@@ -82,5 +82,34 @@ describe("findSilentFailures", () => {
     ]);
     assert.match(problem, /only 2 event/);
     assert.match(problem, /at least 10/);
+  });
+});
+
+describe("trackUnreachable", () => {
+  // 2026-12-09 and 2026-12-11: the municipality's DNS, then the university's
+  // server, did not answer for one run each and turned the whole run red.
+  test("tolerates a source that is unreachable for one run", () => {
+    const { counts, failing } = trackUnreachable({}, ["Dicle Üniversitesi"], ["Dicle Üniversitesi", "biletix"]);
+    assert.deepEqual(counts, { "Dicle Üniversitesi": 1 });
+    assert.deepEqual(failing, []);
+  });
+
+  test("fails once a source has been unreachable for too many runs in a row", () => {
+    const before = { "Dicle Üniversitesi": UNREACHABLE_RUNS_BEFORE_FAILURE - 1 };
+    const { counts, failing } = trackUnreachable(before, ["Dicle Üniversitesi"], ["Dicle Üniversitesi"]);
+    assert.deepEqual(counts, { "Dicle Üniversitesi": UNREACHABLE_RUNS_BEFORE_FAILURE });
+    assert.deepEqual(failing, ["Dicle Üniversitesi"]);
+  });
+
+  test("forgets a source's count as soon as it answers again", () => {
+    const { counts } = trackUnreachable({ "Dicle Üniversitesi": 2, biletix: 1 }, ["biletix"], [
+      "Dicle Üniversitesi",
+      "biletix",
+    ]);
+    assert.deepEqual(counts, { biletix: 2 });
+  });
+
+  test("drops sources that are no longer registered", () => {
+    assert.deepEqual(trackUnreachable({ "eski kaynak": 3 }, [], ["biletix"]).counts, {});
   });
 });

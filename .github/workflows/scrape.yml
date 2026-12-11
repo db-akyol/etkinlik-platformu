@@ -47,8 +47,27 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r scripts/scrapers/requirements.txt
 
+      # How many runs in a row each source has been unreachable, so one
+      # missed run is tolerated and a lasting outage still fails (see
+      # trackUnreachable in run-all.ts). A cache entry cannot be overwritten,
+      # so each run saves under its own key and restores the newest.
+      - name: Restore scrape state
+        uses: actions/cache/restore@v4
+        with:
+          path: .scrape-state.json
+          key: scrape-state-${{ github.run_id }}
+          restore-keys: scrape-state-
+
       - name: Run scrapers
         run: npx tsx scripts/scrapers/run-all.ts
         env:
+          SCRAPE_STATE_FILE: .scrape-state.json
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
+      - name: Save scrape state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .scrape-state.json
+          key: scrape-state-${{ github.run_id }}

@@ -80,6 +80,19 @@ function parseRetryAfter(header: string | null): number | null {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
+ * Thrown when every attempt ended without a response: DNS failure, connect
+ * timeout, reset. The source could not be reached at all, as opposed to
+ * answering with something unexpected. run-all.ts tolerates this for a few
+ * runs before failing the workflow.
+ */
+export class SourceUnreachableError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "SourceUnreachableError";
+  }
+}
+
+/**
  * Fetches `url`, retrying transient failures. Returns the `Response` for any
  * outcome the caller should treat as final (including a non-retryable error
  * status — callers still check `res.ok` themselves), and throws only if
@@ -132,7 +145,7 @@ export async function fetchWithRetry(
     await sleep(baseDelayMs * 2 ** attempt);
   }
 
-  throw new Error(
+  throw new SourceUnreachableError(
     `[${label}] ${url} failed after ${networkRetryDelaysMs ? networkFailures + 1 : retries + 1} attempt(s): ` +
       `${lastError instanceof Error ? lastError.message : String(lastError)}`,
     { cause: lastError },
