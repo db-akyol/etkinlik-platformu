@@ -13,7 +13,7 @@ import {
   istanbulDayKey,
   splitEventTitle,
 } from "../../lib/format-event";
-import { venueDisplayName } from "../../lib/venue-pages";
+import { venueDisplayName, venueSlug } from "../../lib/venue-pages";
 
 export const SITE_HOST = "diyarbakiretkinlik.vercel.app";
 
@@ -23,7 +23,38 @@ export const ROWS_PER_SLIDE = 5;
 export const MAX_SLIDES = 10;
 const CAPTION_LIMIT = 2200;
 
+/**
+ * Instagram accounts of the venues, by a part of the venue's slug. Mentioned
+ * under the caption so the venue sees the post. Each was looked up on
+ * Instagram by hand: a venue without a certain account stays out.
+ */
+const VENUE_ACCOUNTS: { key: string; account: string }[] = [
+  // The municipality's halls have no account of their own.
+  { key: "sezai-karakoc", account: "diyarbakirbld" },
+  { key: "sehir-tiyatrosu", account: "dbstsehirtiyatrosu" },
+  { key: "devlet-tiyatrosu", account: "diyarbakirdt" },
+  // The state theatre's stage.
+  { key: "cahit-sitki", account: "diyarbakirdt" },
+  { key: "holly-stone", account: "hollystone.diyarbakir" },
+  { key: "mordem", account: "mordemsanat" },
+];
+
+/** The accounts of the venues in the post, each once, in order of appearance. */
+export function venueAccounts(post: WeekendPost): string[] {
+  const accounts: string[] = [];
+  for (const day of post.days) {
+    for (const item of day.items) {
+      if (!item.venue) continue;
+      const slug = venueSlug(item.venue);
+      const account = VENUE_ACCOUNTS.find((venue) => slug.includes(venue.key))?.account;
+      if (account && !accounts.includes(account)) accounts.push(account);
+    }
+  }
+  return accounts;
+}
+
 export interface PostEvent {
+  image_url: string | null;
   title: string;
   start_at: string;
   price: string | null;
@@ -32,6 +63,8 @@ export interface PostEvent {
 }
 
 export interface PostItem {
+  /** The event's poster, shown small beside the line. */
+  image: string | null;
   time: string;
   title: string;
   venue: string | null;
@@ -73,6 +106,7 @@ export function buildWeekendPost(events: PostEvent[], from: string, to: string):
       key,
       label: formatDayLong(key),
       items: sessions.map((session) => ({
+        image: session.image_url,
         time: formatEventTime(session.start_at),
         title: splitEventTitle(session.title).title,
         venue: session.venue ? venueDisplayName(session.venue.name) : null,
@@ -136,7 +170,9 @@ const HASHTAGS =
 /** The caption: the same list as text, then where the rest is. Kept under Instagram's limit. */
 export function buildCaption(post: WeekendPost): string {
   const head = `Bu hafta sonu Diyarbakır'da ne var? (${post.range})`;
-  const tail = `Saatler, fiyatlar ve bilet bağlantıları: ${SITE_HOST} (link profilde)\n\n${HASHTAGS}`;
+  const accounts = venueAccounts(post);
+  const mentions = accounts.length > 0 ? `\n\nMekânlar: ${accounts.map((account) => `@${account}`).join(" ")}` : "";
+  const tail = `Saatler, fiyatlar ve bilet bağlantıları: ${SITE_HOST} (link profilde)${mentions}\n\n${HASHTAGS}`;
 
   const lines: string[] = [];
   let listed = 0;

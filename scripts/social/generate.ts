@@ -76,11 +76,16 @@ const STYLE = `
   .rows { margin-top: 44px; display: flex; flex-direction: column; gap: 18px; }
   .day { font-size: 44px; color: ${DICLE}; margin-top: 10px; }
   .day small { font-family: 'Figtree', sans-serif; font-size: 26px; font-weight: 500; color: ${MUTED}; letter-spacing: 0; margin-left: 12px; }
-  .item { background: ${SURFACE}; border-radius: 28px; padding: 26px 30px; display: flex; gap: 28px; align-items: center; height: 186px; }
-  .time { font-size: 46px; min-width: 150px; font-variant-numeric: tabular-nums; }
+  .item { background: ${SURFACE}; border-radius: 28px; padding: 26px 30px; display: flex; gap: 28px; align-items: center; height: 200px; }
+  .thumb {
+    position: relative; flex: none; width: 134px; height: 134px; border-radius: 20px; overflow: hidden;
+    background: ${DICLE}; color: ${ON_DICLE}; display: flex; align-items: center; justify-content: center; font-size: 56px;
+  }
+  .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
+  .time { font-size: 30px; color: ${DICLE}; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
   .text { min-width: 0; flex: 1; }
-  .title { font-size: 40px; line-height: 1.12; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .venue { margin-top: 8px; font-size: 26px; color: ${MUTED}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title { font-size: 36px; line-height: 1.12; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .venue { margin-top: 6px; font-size: 24px; color: ${MUTED}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .price { font-size: 28px; font-weight: 700; white-space: nowrap; }
   .price.free { color: ${FREE}; }
 
@@ -112,8 +117,11 @@ function listSlide(rows: SlideRow[], index: number, count: number): string {
       const { item } = row;
       const price = item.price ? `<span class="price${item.free ? " free" : ""}">${escapeHtml(item.price)}</span>` : "";
       return `<div class="item">
-        <span class="time display">${item.time}</span>
+        <span class="thumb display">${escapeHtml(item.title.slice(0, 1))}${
+          item.image ? `<img src="${escapeHtml(item.image)}" alt="" onerror="this.remove()">` : ""
+        }</span>
         <div class="text">
+          <p class="time display">${item.time}</p>
           <p class="title display">${escapeHtml(item.title)}</p>
           ${item.venue ? `<p class="venue">${escapeHtml(item.venue)}</p>` : ""}
         </div>
@@ -142,7 +150,7 @@ async function main() {
   const cityId = await getDiyarbakirCityId(supabase);
   const { data, error } = await supabase
     .from("events")
-    .select("title, start_at, price, venue_id, venue:venues(name)")
+    .select("image_url, title, start_at, price, venue_id, venue:venues(name)")
     .eq("status", "approved")
     .eq("city_id", cityId)
     .gte("start_at", getUpcomingFloor(from))

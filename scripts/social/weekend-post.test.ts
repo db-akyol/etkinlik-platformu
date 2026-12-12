@@ -14,6 +14,7 @@ import {
 } from "./weekend-post";
 
 const event = (title: string, start_at: string, extra: Partial<PostEvent> = {}): PostEvent => ({
+  image_url: null,
   title,
   start_at,
   price: null,
@@ -62,6 +63,7 @@ const postOf = (counts: number[]): WeekendPost => {
     key: `2026-12-1${d}`,
     label: `Gün ${d + 1}`,
     items: Array.from({ length: count }, (_, i) => ({
+      image: null,
       time: "20:00",
       title: `Etkinlik ${d + 1}.${i + 1}`,
       venue: "Mekân",
@@ -109,6 +111,21 @@ describe("buildCaption", () => {
     assert.match(caption, /• 20:00 Etkinlik 1\.2 — Mekân/);
     assert.match(caption, /diyarbakiretkinlik\.vercel\.app/);
     assert.match(caption, /#diyarbakır/);
+  });
+
+  test("mentions each venue's account once, and only venues it knows", () => {
+    const post = buildWeekendPost(
+      [
+        event("Keşif", "2026-12-12T12:00:00.000Z"),
+        event("Yağmur", "2026-12-12T16:00:00.000Z"),
+        event("Pinokyo", "2026-12-13T10:00:00.000Z", { venue_id: "v2", venue: { name: "DT Cahit Sıtkı Tarancı Kültür Merkezi" } }),
+        event("Babetna", "2026-12-13T18:00:00.000Z", { venue_id: "v3", venue: { name: "Zaz Bistro Diyarbakır" } }),
+      ],
+      "2026-12-12",
+      "2026-12-13",
+    );
+    assert.match(buildCaption(post), /\nMekânlar: @diyarbakirbld @diyarbakirdt\n/);
+    assert.doesNotMatch(buildCaption(postOf([1])), /Mekânlar/);
   });
 
   test("stays under Instagram's limit and says how many are left out", () => {
