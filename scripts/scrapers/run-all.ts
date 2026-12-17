@@ -103,9 +103,17 @@ export function findSilentFailures(
 export const UNREACHABLE_RUNS_BEFORE_FAILURE = 4;
 
 /**
+ * After that first failure, how many runs until the next one: a week. Every
+ * run in between would only repeat the same email, and bury a new problem
+ * among the repeats.
+ */
+export const UNREACHABLE_REMINDER_EVERY_RUNS = 14;
+
+/**
  * Updates the per-source count of consecutive unreachable runs. `failing`
- * lists the sources that have now been away too long. A source that
- * answered this run, or is no longer registered, loses its count.
+ * lists the sources to fail this run for: those that reached the limit just
+ * now, then again at every reminder. A source that answered this run, or is
+ * no longer registered, loses its count.
  */
 export function trackUnreachable(
   previous: Record<string, number>,
@@ -116,7 +124,10 @@ export function trackUnreachable(
   for (const name of unreachableNow) {
     if (registered.includes(name)) counts[name] = (previous[name] ?? 0) + 1;
   }
-  const failing = Object.keys(counts).filter((name) => counts[name] >= UNREACHABLE_RUNS_BEFORE_FAILURE);
+  const failing = Object.keys(counts).filter((name) => {
+    const past = counts[name] - UNREACHABLE_RUNS_BEFORE_FAILURE;
+    return past >= 0 && past % UNREACHABLE_REMINDER_EVERY_RUNS === 0;
+  });
   return { counts, failing };
 }
 
@@ -202,7 +213,7 @@ async function main() {
   for (const name of unreachable) {
     // ::warning:: shows on the run's summary page without failing it.
     console.log(
-      `::warning::${name} could not be reached (run ${counts[name]} of ${UNREACHABLE_RUNS_BEFORE_FAILURE} before this fails the workflow).`,
+      `::warning::${name} could not be reached, ${counts[name]} run(s) in a row.`,
     );
   }
   if (failing.length > 0) {

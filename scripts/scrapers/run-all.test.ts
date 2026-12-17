@@ -10,7 +10,12 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { findSilentFailures, trackUnreachable, UNREACHABLE_RUNS_BEFORE_FAILURE } from "./run-all";
+import {
+  findSilentFailures,
+  trackUnreachable,
+  UNREACHABLE_REMINDER_EVERY_RUNS,
+  UNREACHABLE_RUNS_BEFORE_FAILURE,
+} from "./run-all";
 import type { ScrapeRunResult } from "./lib/types";
 
 const summary = (source: string, found: number): ScrapeRunResult => ({
@@ -99,6 +104,21 @@ describe("trackUnreachable", () => {
     const { counts, failing } = trackUnreachable(before, ["Dicle Üniversitesi"], ["Dicle Üniversitesi"]);
     assert.deepEqual(counts, { "Dicle Üniversitesi": UNREACHABLE_RUNS_BEFORE_FAILURE });
     assert.deepEqual(failing, ["Dicle Üniversitesi"]);
+  });
+
+  // 2026-12-15 to 16: the university stayed away and every run sent the same email.
+  test("after the first failure, fails again only at each reminder", () => {
+    const failingRuns: number[] = [];
+    let counts: Record<string, number> = {};
+    for (let run = 1; run <= UNREACHABLE_RUNS_BEFORE_FAILURE + UNREACHABLE_REMINDER_EVERY_RUNS; run++) {
+      const result = trackUnreachable(counts, ["Dicle Üniversitesi"], ["Dicle Üniversitesi"]);
+      counts = result.counts;
+      if (result.failing.length > 0) failingRuns.push(run);
+    }
+    assert.deepEqual(failingRuns, [
+      UNREACHABLE_RUNS_BEFORE_FAILURE,
+      UNREACHABLE_RUNS_BEFORE_FAILURE + UNREACHABLE_REMINDER_EVERY_RUNS,
+    ]);
   });
 
   test("forgets a source's count as soon as it answers again", () => {
