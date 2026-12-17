@@ -15,6 +15,7 @@ import {
 
 const event = (title: string, start_at: string, extra: Partial<PostEvent> = {}): PostEvent => ({
   image_url: null,
+  source_url: null,
   title,
   start_at,
   price: null,
@@ -58,12 +59,29 @@ describe("buildWeekendPost", () => {
   });
 });
 
+describe("match rows", () => {
+  const tff = "https://www.tff.org/Default.aspx?pageID=29&macId=317922";
+  const itemOf = (extra: Partial<PostEvent>) =>
+    buildWeekendPost([event("Amedspor – Göztepe", "2026-12-18T17:00:00.000Z", extra)], "2026-12-18", "2026-12-20")
+      .days[0].items[0];
+
+  test("marks an Amedspor match, which is drawn with the crest", () => {
+    assert.equal(itemOf({ source_url: tff }).match, true);
+  });
+
+  test("leaves other events and matches with a poster alone", () => {
+    assert.equal(itemOf({ source_url: "https://www.bubilet.com.tr/x" }).match, false);
+    assert.equal(itemOf({ source_url: tff, image_url: "https://example.com/a.jpg" }).match, false);
+  });
+});
+
 const postOf = (counts: number[]): WeekendPost => {
   const days = counts.map((count, d) => ({
     key: `2026-12-1${d}`,
     label: `Gün ${d + 1}`,
     items: Array.from({ length: count }, (_, i) => ({
       image: null,
+      match: false,
       time: "20:00",
       title: `Etkinlik ${d + 1}.${i + 1}`,
       venue: "Mekân",

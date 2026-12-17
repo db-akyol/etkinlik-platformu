@@ -1,8 +1,9 @@
 /**
  * The weekly "this weekend in Diyarbakır" Instagram post, as data: which
  * events go on which slide, and the caption. Pure — rendering the slides to
- * images is scripts/social/generate.ts.
+ * images and video is scripts/social/slides.ts and generate.ts.
  */
+import { TFF_MATCH_URL_PREFIX } from "../../lib/amedspor";
 import { addCalendarDays, isFreePrice } from "../../lib/event-filters";
 import { groupSessions } from "../../lib/event-groups";
 import {
@@ -55,6 +56,7 @@ export function venueAccounts(post: WeekendPost): string[] {
 
 export interface PostEvent {
   image_url: string | null;
+  source_url: string | null;
   title: string;
   start_at: string;
   price: string | null;
@@ -65,6 +67,8 @@ export interface PostEvent {
 export interface PostItem {
   /** The event's poster, shown small beside the line. */
   image: string | null;
+  /** An Amedspor match, which has no poster: shown with the club's crest. */
+  match: boolean;
   time: string;
   title: string;
   venue: string | null;
@@ -107,6 +111,7 @@ export function buildWeekendPost(events: PostEvent[], from: string, to: string):
       label: formatDayLong(key),
       items: sessions.map((session) => ({
         image: session.image_url,
+        match: !session.image_url && (session.source_url?.startsWith(TFF_MATCH_URL_PREFIX) ?? false),
         time: formatEventTime(session.start_at),
         title: splitEventTitle(session.title).title,
         venue: session.venue ? venueDisplayName(session.venue.name) : null,
