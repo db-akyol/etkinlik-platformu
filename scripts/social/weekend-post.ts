@@ -40,14 +40,21 @@ const VENUE_ACCOUNTS: { key: string; account: string }[] = [
   { key: "mordem", account: "mordemsanat" },
 ];
 
-/** The accounts of the venues in the post, each once, in order of appearance. */
+/** Amedspor's own account, mentioned when the post has one of its matches. */
+const AMEDSPOR_ACCOUNT = "amedskofficial";
+
+/**
+ * The accounts to mention under the post, each once, in order of appearance:
+ * the venues', and the club's for a match.
+ */
 export function venueAccounts(post: WeekendPost): string[] {
   const accounts: string[] = [];
   for (const day of post.days) {
     for (const item of day.items) {
-      if (!item.venue) continue;
-      const slug = venueSlug(item.venue);
-      const account = VENUE_ACCOUNTS.find((venue) => slug.includes(venue.key))?.account;
+      const slug = item.venue ? venueSlug(item.venue) : null;
+      const account = item.match
+        ? AMEDSPOR_ACCOUNT
+        : slug && VENUE_ACCOUNTS.find((venue) => slug.includes(venue.key))?.account;
       if (account && !accounts.includes(account)) accounts.push(account);
     }
   }
@@ -176,7 +183,7 @@ const HASHTAGS =
 export function buildCaption(post: WeekendPost): string {
   const head = `Bu hafta sonu Diyarbakır'da ne var? (${post.range})`;
   const accounts = venueAccounts(post);
-  const mentions = accounts.length > 0 ? `\n\nMekânlar: ${accounts.map((account) => `@${account}`).join(" ")}` : "";
+  const mentions = accounts.length > 0 ? `\n\nEtiketler: ${accounts.map((account) => `@${account}`).join(" ")}` : "";
   const tail = `Saatler, fiyatlar ve bilet bağlantıları: ${SITE_HOST} (link profilde)${mentions}\n\n${HASHTAGS}`;
 
   const lines: string[] = [];

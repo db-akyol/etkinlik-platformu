@@ -8,6 +8,7 @@ import {
   buildCaption,
   buildWeekendPost,
   paginate,
+  venueAccounts,
   ROWS_PER_SLIDE,
   type PostEvent,
   type WeekendPost,
@@ -67,6 +68,15 @@ describe("match rows", () => {
 
   test("marks an Amedspor match, which is drawn with the crest", () => {
     assert.equal(itemOf({ source_url: tff }).match, true);
+  });
+
+  test("mentions the club under the post", () => {
+    const post = buildWeekendPost(
+      [event("Amedspor – Göztepe", "2026-12-18T17:00:00.000Z", { source_url: tff })],
+      "2026-12-18",
+      "2026-12-20",
+    );
+    assert.deepEqual(venueAccounts(post), ["amedskofficial"]);
   });
 
   test("leaves other events and matches with a poster alone", () => {
@@ -142,8 +152,8 @@ describe("buildCaption", () => {
       "2026-12-12",
       "2026-12-13",
     );
-    assert.match(buildCaption(post), /\nMekânlar: @diyarbakirbld @diyarbakirdt\n/);
-    assert.doesNotMatch(buildCaption(postOf([1])), /Mekânlar/);
+    assert.match(buildCaption(post), /\nEtiketler: @diyarbakirbld @diyarbakirdt\n/);
+    assert.doesNotMatch(buildCaption(postOf([1])), /Etiketler/);
   });
 
   test("stays under Instagram's limit and says how many are left out", () => {
