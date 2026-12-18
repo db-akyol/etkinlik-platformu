@@ -58,6 +58,8 @@ export interface FetchWithRetryOptions {
   baseDelayMs?: number;
   /** Prefix for warning logs, so a retry is attributable to a source. */
   label?: string;
+  /** What makes the request, when not the global `fetch` (see proxy-fetch.ts). */
+  fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
 }
 
 function parseRetryAfter(header: string | null): number | null {
@@ -101,7 +103,7 @@ export class SourceUnreachableError extends Error {
 export async function fetchWithRetry(
   url: string,
   init?: RequestInit,
-  { retries = 2, baseDelayMs = 1000, label = "fetch", networkRetryDelaysMs }: FetchWithRetryOptions = {},
+  { retries = 2, baseDelayMs = 1000, label = "fetch", networkRetryDelaysMs, fetchImpl = fetch }: FetchWithRetryOptions = {},
 ): Promise<Response> {
   let lastError: unknown;
   let networkFailures = 0;
@@ -115,7 +117,7 @@ export async function fetchWithRetry(
 
     let response: Response | undefined;
     try {
-      response = await fetch(url, init);
+      response = await fetchImpl(url, init);
     } catch (err) {
       lastError = err;
     }

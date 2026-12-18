@@ -19,6 +19,10 @@
  *   - No price. University events are usually free but the API doesn't say
  *     so; price stays unknown rather than claiming "Ücretsiz".
  *
+ * The university drops connections from abroad (see lib/proxy-fetch.ts), so
+ * when SCRAPE_TR_PROXY_URL is set the request goes out through that proxy;
+ * without it the request is direct, which works from a machine in Turkey.
+ *
  * Rooms are prefixed with "Dicle Üniversitesi" when the text leaves it out
  * ("Resim Fuaye Alanı"), so every hall lands on the one venue page (see
  * KNOWN_VENUES in lib/venue-pages.ts).
@@ -28,6 +32,7 @@ import { fileURLToPath } from "node:url";
 
 import { fetchWithRetry, LIST_PAGE_NETWORK_DELAYS_MS } from "./lib/fetch-retry";
 import { normalizeText, parseIstanbulLocalTime } from "./lib/normalize";
+import { turkishProxyFetch } from "./lib/proxy-fetch";
 import { getDiyarbakirCityId, resolveCategoryId, resolveVenueId } from "./lib/resolve-refs";
 import { getSupabaseAdmin, MissingSupabaseConfigError } from "./lib/supabase-admin";
 import type { ScrapedEventInput, ScrapeRunResult } from "./lib/types";
@@ -138,10 +143,16 @@ export function activityToEvent(activity: DicleActivity): ScrapedEventInput | nu
 }
 
 async function fetchAndParse(): Promise<{ events: ScrapedEventInput[]; total: number }> {
+  const viaProxy = turkishProxyFetch();
+  const headers = { "User-Agent": USER_AGENT, Accept: "application/json" };
   const res = await fetchWithRetry(
     API_URL,
-    { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } },
-    { label: SOURCE_NAME, networkRetryDelaysMs: LIST_PAGE_NETWORK_DELAYS_MS },
+    { headers },
+    {
+      label: SOURCE_NAME,
+      networkRetryDelaysMs: LIST_PAGE_NETWORK_DELAYS_MS,
+      fetchImpl: viaProxy && ((url) => viaProxy(url, { headers })),
+    },
   );
   if (!res.ok) throw new Error(`[${SOURCE_NAME}] ${API_URL} returned HTTP ${res.status}`);
   const body = (await res.json()) as { data?: { list?: DicleActivity[] } };
