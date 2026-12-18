@@ -98,7 +98,7 @@ let cachedClient: SupabaseAdminClient | null = null;
  * Lazily creates (and memoizes) the admin Supabase client.
  *
  * This is a function rather than a module-level constant on purpose: it lets
- * callers (see `example-hn.ts`) wrap the *first* call in a try/catch and
+ * callers can wrap the *first* call in a try/catch and
  * degrade gracefully when `.env.local` isn't configured yet (e.g. a fresh
  * checkout with no Supabase project set up), instead of crashing the whole
  * process the instant this module is imported.

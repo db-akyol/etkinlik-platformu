@@ -38,7 +38,7 @@ export interface ScrapedEventInput {
 
 /** Summary returned by a parser's `run()`, and aggregated by `run-all.ts`. */
 export interface ScrapeRunResult {
-  /** Human-readable source name, e.g. "example-hn" or "Diyarbakır Büyükşehir Belediyesi". */
+  /** Human-readable source name, e.g. "Diyarbakır Büyükşehir Belediyesi". */
   source: string;
   /** Number of candidate events the parser extracted from the page. */
   found: number;

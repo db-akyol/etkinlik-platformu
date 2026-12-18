@@ -9,8 +9,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "tsx --test lib/amedspor.test.ts lib/category-pages.test.ts lib/event-filters.test.ts lib/event-groups.test.ts lib/event-seo.test.ts lib/format-event.test.ts lib/instagram-extract.test.ts lib/istanbul-time.test.ts lib/site-url.test.ts lib/venue-pages.test.ts scripts/scrapers/lib/normalize.test.ts scripts/scrapers/lib/fetch-retry.test.ts scripts/scrapers/lib/resolve-refs.test.ts scripts/scrapers/lib/upsert-event.test.ts scripts/scrapers/amedspor-tff.test.ts scripts/scrapers/biletinial.test.ts scripts/scrapers/dicle-universitesi.test.ts scripts/scrapers/diyarbakir-belediye.test.ts scripts/scrapers/bubilet.test.ts scripts/scrapers/merge-duplicate-events.test.ts scripts/scrapers/run-all.test.ts scripts/social/weekend-post.test.ts scripts/test-registry.test.ts app/admin/venue-resolve.test.ts",
-    "scrape": "tsx scripts/scrapers/run-all.ts",
-    "scrape:example": "tsx scripts/scrapers/example-hn.ts"
+    "scrape": "tsx scripts/scrapers/run-all.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.126.0",
@@ -18,7 +17,6 @@
     "@supabase/supabase-js": "^2.116.0",
     "@types/leaflet": "^1.9.22",
     "@vercel/analytics": "^2.0.1",
-    "cheerio": "^1.2.0",
     "dotenv": "^17.4.2",
     "leaflet": "^1.9.4",
     "next": "^15.5.29",
@@ -40,5 +38,8 @@
     "tailwindcss": "^4",
     "tsx": "^4.23.13",
     "typescript": "^5"
+  },
+  "overrides": {
+    "postcss": "^8.5.35"
   }
 }
