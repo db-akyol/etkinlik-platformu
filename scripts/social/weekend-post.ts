@@ -1,6 +1,7 @@
 /**
- * The weekly "this weekend in Diyarbakır" Instagram post, as data: which
- * events go on which slide, and the caption. Pure — rendering the slides to
+ * The list posts for Instagram, as data: the weekly "this weekend in
+ * Diyarbakır" and "free this week" — which events go on which slide, and
+ * the caption. Pure — rendering the slides to
  * images and video is scripts/social/slides.ts and generate.ts.
  */
 import { TFF_MATCH_URL_PREFIX } from "../../lib/amedspor";
@@ -41,7 +42,7 @@ const VENUE_ACCOUNTS: { key: string; account: string }[] = [
 ];
 
 /** Amedspor's own account, mentioned when the post has one of its matches. */
-const AMEDSPOR_ACCOUNT = "amedskofficial";
+export const AMEDSPOR_ACCOUNT = "amedskofficial";
 
 /**
  * The accounts to mention under the post, each once, in order of appearance:
@@ -90,7 +91,37 @@ export interface PostDay {
   items: PostItem[];
 }
 
+/** The weekend's events, or the coming week's free ones. */
+export type PostKind = "weekend" | "free";
+
+export const POST_TEXTS: Record<
+  PostKind,
+  {
+    /** The question on the cover, a line each on the reel; `em` is the coloured line. */
+    title: { text: string; em?: true }[];
+    /** "Bu hafta sonu 4 etkinlik daha var." */
+    period: string;
+    unit: string;
+    hashtags: string;
+  }
+> = {
+  weekend: {
+    title: [{ text: "Bu hafta sonu" }, { text: "Diyarbakır'da", em: true }, { text: "ne var?" }],
+    period: "Bu hafta sonu",
+    unit: "etkinlik",
+    hashtags:
+      "#diyarbakır #diyarbakıretkinlik #amed #diyarbakırkonser #diyarbakırtiyatro #haftasonu #etkinlik #konser #tiyatro",
+  },
+  free: {
+    title: [{ text: "Bu hafta" }, { text: "Diyarbakır'da" }, { text: "ücretsiz", em: true }, { text: "ne var?" }],
+    period: "Bu hafta",
+    unit: "ücretsiz etkinlik",
+    hashtags: "#diyarbakır #diyarbakıretkinlik #amed #ücretsiz #ücretsizetkinlik #etkinlik #konser #tiyatro #söyleşi",
+  },
+};
+
 export interface WeekendPost {
+  kind: PostKind;
   /** "12 – 13 Aralık" */
   range: string;
   days: PostDay[];
@@ -100,10 +131,16 @@ export interface WeekendPost {
 /**
  * One line per show per day, soonest first — the same grouping as the
  * site's weekend page, so a play with a matinee and an evening show is one
- * line (at its first hour) rather than two.
+ * line (at its first hour) rather than two. A "free" post keeps only the
+ * events whose price says so; an unknown price is not free.
  */
-export function buildWeekendPost(events: PostEvent[], from: string, to: string): WeekendPost {
-  const groups = groupSessions(events);
+export function buildWeekendPost(
+  events: PostEvent[],
+  from: string,
+  to: string,
+  kind: PostKind = "weekend",
+): WeekendPost {
+  const groups = groupSessions(kind === "free" ? events.filter((event) => isFreePrice(event.price)) : events);
   const days: PostDay[] = [];
   for (let key = from; key <= to; key = addCalendarDays(key, 1)) {
     const sessions = groups
@@ -127,7 +164,7 @@ export function buildWeekendPost(events: PostEvent[], from: string, to: string):
       })),
     });
   }
-  return { range: formatDayRange(from, to), days, total: days.reduce((sum, day) => sum + day.items.length, 0) };
+  return { kind, range: formatDayRange(from, to), days, total: days.reduce((sum, day) => sum + day.items.length, 0) };
 }
 
 export type SlideRow = { kind: "day"; label: string; continued: boolean } | { kind: "item"; item: PostItem };
@@ -176,15 +213,13 @@ export function paginate(post: WeekendPost, maxLists: number = MAX_SLIDES - 2): 
   return { lists, left: post.total - shown };
 }
 
-const HASHTAGS =
-  "#diyarbakır #diyarbakıretkinlik #amed #diyarbakırkonser #diyarbakırtiyatro #haftasonu #etkinlik #konser #tiyatro";
-
 /** The caption: the same list as text, then where the rest is. Kept under Instagram's limit. */
 export function buildCaption(post: WeekendPost): string {
-  const head = `Bu hafta sonu Diyarbakır'da ne var? (${post.range})`;
+  const texts = POST_TEXTS[post.kind];
+  const head = `${texts.title.map((line) => line.text).join(" ")} (${post.range})`;
   const accounts = venueAccounts(post);
   const mentions = accounts.length > 0 ? `\n\nEtiketler: ${accounts.map((account) => `@${account}`).join(" ")}` : "";
-  const tail = `Saatler, fiyatlar ve bilet bağlantıları: ${SITE_HOST} (link profilde)${mentions}\n\n${HASHTAGS}`;
+  const tail = `Saatler, fiyatlar ve bilet bağlantıları: ${SITE_HOST} (link profilde)${mentions}\n\n${texts.hashtags}`;
 
   const lines: string[] = [];
   let listed = 0;

@@ -99,7 +99,7 @@ const postOf = (counts: number[]): WeekendPost => {
       free: false,
     })),
   }));
-  return { range: "12 – 13 Aralık", days, total: counts.reduce((a, b) => a + b, 0) };
+  return { kind: "weekend", range: "12 – 13 Aralık", days, total: counts.reduce((a, b) => a + b, 0) };
 };
 
 describe("paginate", () => {
@@ -160,5 +160,30 @@ describe("buildCaption", () => {
     const caption = buildCaption(postOf([80, 80]));
     assert.ok(caption.length <= 2200, `caption is ${caption.length} characters`);
     assert.match(caption, /… ve \d+ etkinlik daha\./);
+  });
+});
+
+describe("the free-events post", () => {
+  const events = [
+    event("Söyleşi", "2026-12-12T11:00:00.000Z", { price: "Ücretsiz" }),
+    event("Konser", "2026-12-12T17:00:00.000Z", { price: "600 TL" }),
+    event("Sergi", "2026-12-13T11:00:00.000Z"),
+  ];
+
+  test("keeps only events whose price says free; an unknown price is not free", () => {
+    const post = buildWeekendPost(events, "2026-12-12", "2026-12-18", "free");
+    assert.equal(post.kind, "free");
+    assert.deepEqual(
+      post.days.flatMap((day) => day.items.map((item) => item.title)),
+      ["Söyleşi"],
+    );
+    assert.equal(buildWeekendPost(events, "2026-12-12", "2026-12-18").total, 3);
+  });
+
+  test("asks its own question in the caption, with its own hashtags", () => {
+    const caption = buildCaption(buildWeekendPost(events, "2026-12-12", "2026-12-18", "free"));
+    assert.match(caption, /^Bu hafta Diyarbakır'da ücretsiz ne var\? \(/);
+    assert.match(caption, /#ücretsizetkinlik/);
+    assert.ok(!caption.includes("#haftasonu"));
   });
 });

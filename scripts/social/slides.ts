@@ -1,11 +1,12 @@
 /**
- * The slides of the weekend post as HTML pages: the carousel's images and the
- * reel's scenes. Rendered by scripts/social/generate.ts.
+ * The slides of the Instagram posts as HTML pages: a carousel's images and a
+ * reel's scenes. Rendered by scripts/social/draw.ts.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { paginate, SITE_HOST, type PostItem, type SlideRow, type WeekendPost } from "./weekend-post";
+import type { MatchPost } from "./match-post";
+import { paginate, POST_TEXTS, SITE_HOST, type PostItem, type SlideRow, type WeekendPost } from "./weekend-post";
 
 /** Instagram's portrait sizes: 4:5 for the carousel, 9:16 for the reel. */
 export const POST_SIZE = { width: 1080, height: 1350 };
@@ -71,6 +72,15 @@ const STYLE = `
   .outro-title { margin-top: auto; font-size: 92px; line-height: 1.02; }
   .outro-text { margin-top: 30px; font-size: 38px; color: ${MUTED}; line-height: 1.35; }
   .outro-url { margin-top: 44px; font-size: 46px; color: ${DICLE}; }
+
+  .match-crest { margin-top: auto; }
+  .match-crest .thumb { width: 300px; height: 300px; border-radius: 44px; }
+  .match-crest .thumb.match img { inset: 34px; width: 232px; height: 232px; }
+  .match-label { margin-top: 48px; font-size: 44px; color: ${DICLE}; text-transform: uppercase; letter-spacing: 0.06em; }
+  .match-teams { margin-top: 14px; font-size: 96px; line-height: 1.02; }
+  .match-teams span { color: ${MUTED}; }
+  .match-when { margin-top: 34px; font-size: 50px; font-weight: 600; }
+  .match-place { margin-top: 12px; font-size: 34px; color: ${MUTED}; }
 `;
 
 /** Amedspor's crest, the same file the site's match poster uses. */
@@ -91,11 +101,24 @@ function page(body: string, extraStyle = ""): string {
   return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><link rel="stylesheet" href="${FONT_CSS}"><style>${STYLE}${extraStyle}</style></head><body>${body}</body></html>`;
 }
 
+/** The cover's question, its lines joined by `separator`. */
+function coverTitle(post: WeekendPost, separator: string): string {
+  return POST_TEXTS[post.kind].title
+    .map((line) => (line.em ? `<em>${escapeHtml(line.text)}</em>` : escapeHtml(line.text)))
+    .join(separator);
+}
+
+/** "Bu hafta sonu 4 etkinlik daha var. ", or nothing when every event was shown. */
+function moreText(post: WeekendPost, left: number): string {
+  const texts = POST_TEXTS[post.kind];
+  return left > 0 ? `${texts.period} ${left} ${texts.unit} daha var. ` : "";
+}
+
 function coverSlide(post: WeekendPost): string {
   return page(`${BRAND}
-    <h1 class="cover-title display">Bu hafta sonu <em>Diyarbakır'da</em> ne var?</h1>
+    <h1 class="cover-title display">${coverTitle(post, " ")}</h1>
     <p class="cover-range">${escapeHtml(post.range)}</p>
-    <p class="cover-count">${post.total} etkinlik</p>
+    <p class="cover-count">${post.total} ${POST_TEXTS[post.kind].unit}</p>
     <div class="footer"><span>${SITE_HOST}</span><span class="pill">Kaydır →</span></div>`);
 }
 
@@ -125,8 +148,8 @@ function listSlide(rows: SlideRow[], index: number, count: number): string {
     <div class="footer"><span>${SITE_HOST}</span><span>${index} / ${count}</span></div>`);
 }
 
-function outroSlide(left: number): string {
-  const more = left > 0 ? `Bu hafta sonu ${left} etkinlik daha var. ` : "";
+function outroSlide(post: WeekendPost, left: number): string {
+  const more = moreText(post, left);
   return page(`${BRAND}
     <h1 class="outro-title display">Hepsi tek takvimde.</h1>
     <p class="outro-text">${more}Saatler, fiyatlar ve bilet bağlantıları sitede; liste her gün güncellenir.</p>
@@ -140,7 +163,7 @@ export function postSlides(post: WeekendPost): string[] {
   return [
     coverSlide(post),
     ...lists.map((rows, i) => listSlide(rows, i + 2, lists.length + 2)),
-    outroSlide(left),
+    outroSlide(post, left),
   ];
 }
 
@@ -217,9 +240,9 @@ export function reelScenes(post: WeekendPost): Scene[] {
 
   const cover = scene(
     [
-      `<h1 class="cover-title display">Bu hafta sonu<br><em>Diyarbakır'da</em><br>ne var?</h1>
+      `<h1 class="cover-title display">${coverTitle(post, "<br>")}</h1>
        <p class="cover-range">${escapeHtml(post.range)}</p>
-       <p class="cover-count">${post.total} etkinlik</p>
+       <p class="cover-count">${post.total} ${POST_TEXTS[post.kind].unit}</p>
        <div class="strip">`,
       ...posters.map((item, i) => delayed("pop", i, thumb(item))),
       `</div>`,
@@ -236,7 +259,7 @@ export function reelScenes(post: WeekendPost): Scene[] {
     return scene([`<div class="rows">`, ...parts, `</div>`], 1400 + items * 600, 2);
   });
 
-  const more = left > 0 ? `Bu hafta sonu ${left} etkinlik daha var. ` : "";
+  const more = moreText(post, left);
   const outro = scene(
     [
       delayed("enter", 0, `<h1 class="outro-title display">Hepsi tek takvimde.</h1>`),
@@ -246,4 +269,51 @@ export function reelScenes(post: WeekendPost): Scene[] {
     3000,
   );
   return [cover, ...listScenes, outro];
+}
+
+const MATCH_CREST = `<div class="match-crest"><span class="thumb match"><img src="${CREST}" alt=""></span></div>`;
+
+function matchParts(post: MatchPost): string[] {
+  return [
+    `<p class="match-label display">${escapeHtml(post.headline)}</p>`,
+    `<h1 class="match-teams display">${escapeHtml(post.home)} <span>–</span> ${escapeHtml(post.away)}</h1>`,
+    `<p class="match-when">${escapeHtml(post.date)} · ${post.time}</p>`,
+    `<p class="match-place">${escapeHtml([post.place, post.competition].filter(Boolean).join(" · "))}</p>`,
+  ];
+}
+
+/** The match-day post's one image. */
+export function matchSlides(post: MatchPost): string[] {
+  return [
+    page(`${BRAND}${MATCH_CREST}${matchParts(post).join("")}
+      <div class="footer"><span>${SITE_HOST}</span><span class="pill">Maç takvimi sitede</span></div>`),
+  ];
+}
+
+const MATCH_REEL_STYLE = `
+  .match-crest { margin-top: 150px; }
+  .match-crest .thumb { width: 380px; height: 380px; }
+  .match-crest .thumb.match img { inset: 44px; width: 292px; height: 292px; }
+  .match-label { font-size: 52px; margin-top: 64px; }
+  .match-teams { font-size: 112px; }
+  .match-when { font-size: 58px; }
+  .match-place { font-size: 38px; }
+`;
+
+/** The match-day reel: the match, then where the rest of the calendar is. */
+export function matchScenes(post: MatchPost): Scene[] {
+  const withStyle = (made: Scene): Scene => ({ ...made, html: made.html.replace("</style>", `${MATCH_REEL_STYLE}</style>`) });
+  const match = scene(
+    [delayed("pop", 0, MATCH_CREST), ...matchParts(post).map((part, i) => delayed("enter", i + 1, part))],
+    4600,
+  );
+  const outro = scene(
+    [
+      delayed("enter", 0, `<h1 class="outro-title display">Hepsi tek takvimde.</h1>`),
+      delayed("enter", 1, `<p class="outro-text">Maçlar, konserler, tiyatro: Diyarbakır'da ne varsa sitede.</p>`),
+      delayed("enter", 2, `<p class="outro-url display">${SITE_HOST}</p>`),
+    ],
+    2800,
+  );
+  return [withStyle(match), outro];
 }

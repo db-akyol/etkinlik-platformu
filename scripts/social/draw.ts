@@ -1,5 +1,5 @@
 /**
- * Renders a weekend post's pages (scripts/social/slides.ts) to files.
+ * Renders a post's pages (scripts/social/slides.ts) to files.
  *
  * Pages are HTML drawn in headless Chromium, as scripts/generate-icons.ts
  * does and for the same reason: real fonts, so Turkish and Kurdish letters
@@ -11,7 +11,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 
-import { POST_SIZE, postSlides, REEL_SIZE, reelScenes, SCENE_EXIT_MS } from "./slides";
+import { buildMatchCaption, type MatchPost } from "./match-post";
+import { matchScenes, matchSlides, POST_SIZE, postSlides, REEL_SIZE, reelScenes, SCENE_EXIT_MS, type Scene } from "./slides";
 import { buildCaption, type WeekendPost } from "./weekend-post";
 
 const FPS = 30;
@@ -21,9 +22,8 @@ async function load(tab: Page, html: string) {
   await tab.evaluate(() => document.fonts.ready);
 }
 
-async function drawPost(browser: Browser, post: WeekendPost, outDir: string): Promise<number> {
+async function drawPost(browser: Browser, slides: string[], outDir: string): Promise<number> {
   const tab = await browser.newPage({ viewport: POST_SIZE });
-  const slides = postSlides(post);
   for (const [i, html] of slides.entries()) {
     await load(tab, html);
     await tab.screenshot({ path: path.join(outDir, `${String(i + 1).padStart(2, "0")}.png`) });
@@ -47,7 +47,7 @@ async function seek(tab: Page, ms: number) {
  * arrival and its exit are all alike, so one is drawn and repeated.
  * The sound track is silent: some players reject a video without one.
  */
-async function drawReel(browser: Browser, post: WeekendPost, outDir: string): Promise<number> {
+async function drawReel(browser: Browser, scenes: Scene[], outDir: string): Promise<number> {
   const tab = await browser.newPage({ viewport: REEL_SIZE });
   const ffmpeg = spawn(
     "ffmpeg",
@@ -74,7 +74,7 @@ async function drawReel(browser: Browser, post: WeekendPost, outDir: string): Pr
 
   const drawFrames = async () => {
     let frames = 0;
-    for (const [index, scene] of reelScenes(post).entries()) {
+    for (const [index, scene] of scenes.entries()) {
       await load(tab, scene.html);
       const exitAt = scene.ms - SCENE_EXIT_MS;
       let held: Buffer | null = null;
@@ -105,17 +105,26 @@ async function drawReel(browser: Browser, post: WeekendPost, outDir: string): Pr
   return seconds;
 }
 
-export async function draw(post: WeekendPost, outDir: string) {
+/** Writes the images, the reel with its cover, and the caption; returns what it drew. */
+async function drawAll(slides: string[], scenes: Scene[], caption: string, outDir: string): Promise<string> {
   await mkdir(outDir, { recursive: true });
-  await writeFile(path.join(outDir, "caption.txt"), buildCaption(post), "utf8");
+  await writeFile(path.join(outDir, "caption.txt"), caption, "utf8");
   const browser = await chromium.launch();
   try {
-    const slides = await drawPost(browser, post, outDir);
-    const seconds = await drawReel(browser, post, outDir);
-    console.log(
-      `${post.total} event(s) for ${post.range}: ${slides} slide(s), a ${seconds.toFixed(1)} s reel and caption.txt in ${outDir}`,
-    );
+    const count = await drawPost(browser, slides, outDir);
+    const seconds = await drawReel(browser, scenes, outDir);
+    return `${count} slide(s), a ${seconds.toFixed(1)} s reel and caption.txt in ${outDir}`;
   } finally {
     await browser.close();
   }
+}
+
+export async function draw(post: WeekendPost, outDir: string) {
+  const drawn = await drawAll(postSlides(post), reelScenes(post), buildCaption(post), outDir);
+  console.log(`${post.total} event(s) for ${post.range}: ${drawn}`);
+}
+
+export async function drawMatch(post: MatchPost, outDir: string) {
+  const drawn = await drawAll(matchSlides(post), matchScenes(post), buildMatchCaption(post), outDir);
+  console.log(`${post.home} – ${post.away}, ${post.date}: ${drawn}`);
 }

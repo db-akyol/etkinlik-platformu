@@ -1,11 +1,17 @@
-name: Draw weekend post
+name: Draw social post
 
-# Manual only. Draws this weekend's Instagram carousel, reel and caption from
-# the production database (scripts/social/generate.ts) and keeps them as a
-# build artifact. Nothing is posted from here.
+# Manual only. Draws an Instagram carousel, reel and caption from the
+# production database (scripts/social/generate.ts) and keeps them as a build
+# artifact. Nothing is posted from here.
 
 on:
   workflow_dispatch:
+    inputs:
+      kind:
+        description: "weekend: this weekend · free: free events this week · match: Amedspor's next match"
+        type: choice
+        options: [weekend, free, match]
+        default: weekend
 
 jobs:
   draw:
@@ -13,10 +19,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: npm
@@ -31,15 +37,16 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
       - name: Draw slides and reel
-        run: npx tsx scripts/social/generate.ts social-out
+        run: npx tsx scripts/social/generate.ts social-out "$KIND"
         env:
+          KIND: ${{ inputs.kind }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
       - name: Keep slides
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: weekend-post
+          name: ${{ inputs.kind }}-post
           path: social-out
           if-no-files-found: error
           retention-days: 14

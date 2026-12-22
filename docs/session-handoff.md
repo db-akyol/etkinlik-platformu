@@ -6,17 +6,17 @@ ettirebilsin diye. Projenin orijinal planı için
 [`docs/plan.md`](./plan.md); scraper'ların ayrıntısı için
 [`scripts/scrapers/README.md`](../scripts/scrapers/README.md).
 
-**Son güncelleme:** 2026-09-27 — public site "Uygulama gibi" tasarımına
-geçirildi (bkz. "Yeni tasarım" aşağıda). Değişiklikler henüz commit
-edilmedi, `tasarim/uygulama-gibi` dalında duruyor ve proje sahibinin
-onayını bekliyor.
+**Son güncelleme:** 2026-12-22 — Aralık ayında eklenenler "Şu an ne
+çalışıyor" altında: Instagram gönderi üreticisi (karusel + Reels; hafta
+sonu, ücretsiz etkinlikler, maç günü), Dicle Üniversitesi'nin yerel
+bilgisayardan çekilmesi, ulaşılamayan kaynak bildirimi, mekân sayfalarının
+arama açıklamaları.
 
-## Yeni tasarım (2026-09-27, `tasarim/uygulama-gibi` dalı, commit edilmedi)
+## Tasarım ("Uygulama gibi", 2026-09-27; `main`'de ve canlıda)
 
 Proje sahibi üç yönün görsel taslağından "Uygulama gibi"yi, mevcut Dicle
-paletiyle seçti. Yeni oturum buraya dönüyorsa önce `git status` ve
-`git diff`'e bakın. Dal değişikliği klasörün tamamı için geçerli: bu dalda
-commit edilen her şey `main`'e değil bu dala gider.
+paletiyle seçti. Yereldeki `tasarim/uygulama-gibi` dalı eski çalışma
+dalıdır; güncel kod `main`'dedir.
 
 - **Düzen:** masaüstünde solda sabit panel (`components/CalendarPanel.tsx`
   takvim + `components/ListingFilters.tsx` kategori/fiyat), sağda günlere
@@ -64,7 +64,7 @@ commit edilen her şey `main`'e değil bu dala gider.
 
 ## Tek cümlede
 
-Diyarbakır etkinliklerini dört kaynaktan otomatik toplayan, Vercel'de canlı
+Diyarbakır etkinliklerini altı kaynaktan otomatik toplayan, Vercel'de canlı
 çalışan bir Next.js + Supabase PWA'sı. **Scraper asıl veri kaynağıdır**;
 manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
 
@@ -75,12 +75,16 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   favoriler. Sadece `status='approved'` kayıtlar görünür.
 - **Admin panel** (`app/admin/`) — manuel etkinlik ekleme/düzenleme,
   onayla/reddet. `middleware.ts` + `admin_users` allowlist'i ile korunuyor.
-- **Dört gerçek scraper**, günde 2 kez GitHub Actions cron'u ile:
-  - `biletinial.com` — ~85 etkinlik/çalıştırma
-  - `biletix.com` — ~32 etkinlik/çalıştırma
-  - `diyarbakir.bel.tr` (Büyükşehir Belediyesi) — şu an 0 (aşağıya bakın)
-  - `bubilet.com.tr` — ~57 etkinlik/çalıştırma (Konser/Tiyatro/Atölye/Spor
+- **Altı scraper**, günde 2 kez GitHub Actions cron'u ile (sayılar
+  2026-12-21 çalıştırmasından):
+  - `biletinial.com` — 67 etkinlik
+  - `biletix.com` — 17 etkinlik
+  - `diyarbakir.bel.tr` (Büyükşehir Belediyesi) — 2 etkinlik
+  - `bubilet.com.tr` — 41 etkinlik (Konser/Tiyatro/Atölye/Spor
     kategorilerinden; Cloudflare bypass gerektiren tek kaynak, aşağıya bakın)
+  - `tff.org` — Amedspor'un sıradaki maçları (aşağıya bakın)
+  - Dicle Üniversitesi — GitHub'dan ulaşılamıyor, yerelden çekiliyor
+    (aşağıya bakın)
 - **PWA katmanı** — manifest, service worker, offline sayfası.
 - **Keşfedilebilirlik (2026-09-23)** — `app/sitemap.ts` (ana sayfa + tüm
   `approved` etkinlikler, `force-dynamic` çünkü scraper Next'i bypass ediyor),
@@ -136,6 +140,39 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   yazmayan etkinlikler (çok günlü sempozyumlar) alınmıyor. Fiyat bilinmiyor
   olarak kalıyor. Konuşmalar yeni "Seminer" kategorisine giriyor; tüm salonlar
   tek mekân sayfasında (`/mekan/dicle-universitesi`).
+- **Dicle'ye yalnızca Türkiye'den ulaşılıyor (2026-12-18).** Üniversitenin
+  sitesi yurt dışından gelen bağlantıları yanıtsız bırakıyor (11 Aralık'tan
+  beri GitHub'ın sunucularından zaman aşımı; Türkiye'den 1 saniyenin altında
+  yanıt veriyor). Şimdilik proje sahibinin bilgisayarında günlük bir Windows
+  zamanlanmış görevi ("Diyarbakir Etkinlik - Dicle", 12:30) aynı scraper'ı
+  canlı veritabanına karşı çalıştırıyor; betiği ve anahtar dosyası depoda
+  değil (`scripts/local/`, `.env.scrape.local`). GitHub'daki çalıştırma bu
+  kaynağı "ulaşılamadı" diye geçiyor, hata saymıyor. Scraper ayrıca
+  `SCRAPE_TR_PROXY_URL` verilirse Türkiye'deki bir vekil sunucudan çıkabiliyor
+  (`scripts/scrapers/lib/proxy-fetch.ts`); şu an tanımlı değil. Üniversite
+  engeli kaldırırsa zamanlanmış görev silinebilir.
+- **Ulaşılamayan kaynak bildirimi (2026-12).** Bir kaynağa ağ düzeyinde
+  ulaşılamazsa çalıştırma başarısız sayılmıyor; art arda kaç kez olduğu
+  sayılıyor ve kalıcı bir kesinti bir kez, sonra haftada bir bildiriliyor
+  (`scrape.yml`'deki sayaç adımı). Sayfa yapısı değişip sıfır etkinlik
+  dönmesi ise hâlâ hata.
+- **Instagram gönderileri (2026-12).** `scripts/social/` hesabın
+  (@diyarbakiretkinlik) gönderilerini çiziyor: 1080x1350 karusel, 1080x1920
+  Reels (`reel.mp4` + kapak) ve açıklama metni. Üç tür var:
+  `weekend` (hafta sonu), `free` (bugünden itibaren 7 günün ücretsiz
+  etkinlikleri) ve `match` (Amedspor'un saati kesinleşmiş sıradaki maçı).
+  "Draw social post" iş akışı (`social-post.yml`, elle, `kind` girdisiyle)
+  canlı veriden çizip sonucu artifact olarak bırakır; **hiçbir şey otomatik
+  paylaşılmıyor**, paylaşım elle yapılıyor. Sayfalar HTML olarak Chromium'da
+  çiziliyor, Reels kare kare ffmpeg'e veriliyor (`draw.ts`). Maçlarda afiş
+  yerine kulüp arması kullanılıyor. Açıklamanın altında hesabı elle
+  doğrulanmış mekânlar ve maç varsa kulüp etiketleniyor (`VENUE_ACCOUNTS`,
+  `weekend-post.ts`); hesabı kesin olmayan mekân etiketlenmiyor.
+- **Mekân sayfalarının arama açıklaması (2026-12-22).** Her mekân için aynı
+  olan genel cümle yerine sıradaki etkinlikleri adı ve tarihiyle sayıyor
+  (`venueMetaDescription`, `lib/event-seo.ts`). Search Console'da en çok
+  gösterilen sayfalar mekân sayfaları; sorguların çoğunda 6–11. sıradayız,
+  yani az tıklanmanın asıl nedeni başlık değil sıra.
 - **Konser başlıkları:** konser sayfalarının `<title>`'ı "<sanatçı> Diyarbakır
   Konseri – tarih, mekân" (`concertSearchName`, `lib/event-seo.ts`); Search
   Console'daki sorguların kalıbı bu.
@@ -156,6 +193,9 @@ tasarım" yukarıda).
 
 ## Mimari notlar
 
+- İş akışlarındaki GitHub eylemleri Node 24 ile çalışan sürümlerde
+  (checkout/setup-node/setup-python/upload-artifact v7, cache v6). Projenin
+  kendi Node sürümü iş akışlarında hâlâ 20.
 - Next.js **15.5.25** App Router. **Next 16'ya yükseltmeyin:** bu makinedeki
   Node 20.5.0, Next 16'nın istediği 20.9.0'ın altında.
 - `lib/supabase/types.ts` tüm projenin ortak veri sözleşmesi. Elle yazıldığı
@@ -366,5 +406,7 @@ sürece admin olmazlar.
    `titlesMatchForDedup`/`sameDayCrossSourceMatch`.
 3. **PWA ikonlarını gerçek marka görseliyle değiştirmek.**
 4. **Web push bildirimleri.**
-5. Bir kaynak sessizce bozulduğunda haber veren bir uyarı mekanizması —
-   şu an bunu ancak CI logunu okuyarak fark ediyoruz.
+5. Sıra yükseltmek için siteye dışarıdan bağlantı (mekânlar, yerel haber
+   siteleri). Kod tarafında başlık/açıklama işi büyük ölçüde bitti.
+6. Instagram'da otomatik paylaşım (Business hesap + Facebook sayfası + API
+   anahtarı gerekir); şimdilik gönderiler elle paylaşılıyor.
