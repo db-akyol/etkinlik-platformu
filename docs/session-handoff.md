@@ -194,8 +194,9 @@ tasarım" yukarıda).
 ## Mimari notlar
 
 - İş akışlarındaki GitHub eylemleri Node 24 ile çalışan sürümlerde
-  (checkout/setup-node/setup-python/upload-artifact v7, cache v6). Projenin
-  kendi Node sürümü iş akışlarında hâlâ 20.
+  (checkout/setup-node/setup-python/upload-artifact v7, cache v6) ve
+  projenin kodu iş akışlarında Node 22 ile çalışıyor (supabase-js Node 20'yi
+  bırakıyor).
 - Next.js **15.5.25** App Router. **Next 16'ya yükseltmeyin:** bu makinedeki
   Node 20.5.0, Next 16'nın istediği 20.9.0'ın altında.
 - `lib/supabase/types.ts` tüm projenin ortak veri sözleşmesi. Elle yazıldığı

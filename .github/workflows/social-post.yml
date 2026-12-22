@@ -2,7 +2,9 @@ name: Draw social post
 
 # Manual only. Draws an Instagram carousel, reel and caption from the
 # production database (scripts/social/generate.ts) and keeps them as a build
-# artifact. Nothing is posted from here.
+# artifact. Nothing is posted from here. A kind with nothing to show (no free
+# events this week, no match with a confirmed hour) draws nothing and says so
+# in the log.
 
 on:
   workflow_dispatch:
@@ -24,7 +26,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install dependencies
@@ -48,5 +50,5 @@ jobs:
         with:
           name: ${{ inputs.kind }}-post
           path: social-out
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
