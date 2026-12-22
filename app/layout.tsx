@@ -25,9 +25,12 @@ const geistMono = Geist_Mono({
 });
 
 const SITE_NAME = "Diyarbakır Etkinlik";
-// Worded for the "diyarbakır etkinlik(leri)" searches the site is for: the
-// home page's search result shows this title and description verbatim.
-const SITE_TITLE = "Diyarbakır Etkinlikleri — Konser, Tiyatro ve Etkinlik Takvimi";
+// Worded for the "diyarbakır etkinlik(leri)" searches the site is for, as
+// one phrase that carries the city. It used to open "Diyarbakır
+// Etkinlikleri — …": Google took that part for the site's name, dropped it,
+// and showed the result as "Konser, Tiyatro ve Etkinlik Takvimi" with no
+// city in it. The site's name goes last, after a pipe, as on every page.
+const SITE_TITLE = "Diyarbakır'da Konser, Tiyatro ve Etkinlik Takvimi";
 const SITE_DESCRIPTION =
   "Diyarbakır'daki konser, tiyatro, stand-up ve çocuk etkinlikleri tek yerde: tarih, mekân, fiyat ve bilet bağlantılarıyla, her gün güncel.";
 
@@ -38,7 +41,7 @@ export const metadata: Metadata = {
   // title, image or description. (Event detail pages already previewed,
   // because their og:image happens to be an absolute CDN URL.)
   metadataBase: new URL(getSiteUrl()),
-  title: { default: SITE_TITLE, template: `%s | ${SITE_NAME}` },
+  title: { default: `${SITE_TITLE} | ${SITE_NAME}`, template: `%s | ${SITE_NAME}` },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
   // Deliberately NO `alternates.canonical` or `openGraph.url` here: Next

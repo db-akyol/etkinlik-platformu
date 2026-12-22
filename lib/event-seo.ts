@@ -122,11 +122,15 @@ export function eventMetaDescription(event: SeoEvent): string {
   return text.length <= MAX_DESCRIPTION ? text : `${text.slice(0, MAX_DESCRIPTION - 1).trimEnd()}…`;
 }
 
-/** "Valora Events - Özbilek Garden Etkinlikleri — Diyarbakır" (the layout adds the site's name). */
+/**
+ * "Valora Events - Özbilek Garden Etkinlikleri, Diyarbakır" (the layout adds
+ * the site's name). The city follows a comma rather than a dash so that it
+ * is not a part Google can drop from the result (see lib/category-pages.ts).
+ */
 export function venuePageTitle(name: string): string {
   return name.toLocaleLowerCase("tr-TR").includes(CITY.toLocaleLowerCase("tr-TR"))
     ? `${name} Etkinlikleri`
-    : `${name} Etkinlikleri — ${CITY}`;
+    : `${name} Etkinlikleri, ${CITY}`;
 }
 
 /**

@@ -100,7 +100,7 @@ describe("venue pages", () => {
   const show = (title: string, start_at: string) => ({ title, start_at });
 
   test("names the venue's city in the title unless its name already does", () => {
-    assert.equal(venuePageTitle("Holly Stone Performance Hall"), "Holly Stone Performance Hall Etkinlikleri — Diyarbakır");
+    assert.equal(venuePageTitle("Holly Stone Performance Hall"), "Holly Stone Performance Hall Etkinlikleri, Diyarbakır");
     assert.equal(venuePageTitle("Diyarbakır Devlet Tiyatrosu"), "Diyarbakır Devlet Tiyatrosu Etkinlikleri");
   });
 

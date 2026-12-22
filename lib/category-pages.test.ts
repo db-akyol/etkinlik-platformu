@@ -11,7 +11,7 @@ describe("categoryPageCopy", () => {
   test("uses the hand-written copy for a known category", () => {
     const copy = categoryPageCopy("konser", "Konser", new Date("2026-12-08T10:00:00Z"));
     assert.equal(copy.heading, "Diyarbakır konserleri");
-    assert.equal(copy.title, "Diyarbakır Konserleri — Aralık 2026 Konser Takvimi");
+    assert.equal(copy.title, "Diyarbakır Konserleri ve Aralık 2026 Konser Takvimi");
     assert.ok(copy.description.startsWith("Diyarbakır'daki yaklaşan konserler"));
     assert.ok(copy.description.endsWith("Liste günde iki kez güncellenir."));
   });
@@ -21,6 +21,16 @@ describe("categoryPageCopy", () => {
     assert.equal(copy.heading, "Diyarbakır'da film gösterimi etkinlikleri");
     assert.equal(copy.title, "Diyarbakır Film Gösterimi Etkinlikleri");
     assert.ok(copy.description.includes("film gösterimi"));
+  });
+
+  test("writes every title as one phrase that names the city", () => {
+    // A part before a dash, colon or pipe is one Google may drop from the result.
+    for (const slug of ["konser", "tiyatro", "stand-up", "atolye", "spor", "seminer", "fuar", "baska-bir-sey"]) {
+      const { title } = categoryPageCopy(slug, "Başka Bir Şey", new Date("2026-12-08T10:00:00Z"));
+      assert.match(title, /^Diyarbakır/, slug);
+      assert.doesNotMatch(title, /[—–:|]| - /, `${slug}: ${title}`);
+      assert.doesNotMatch(title, /\{ay\}/, slug);
+    }
   });
 
   test("keeps every description within a search result's length", () => {

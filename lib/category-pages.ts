@@ -6,6 +6,11 @@
  * the kind of event in natural Turkish rather than "Diyarbakır Konser
  * etkinlikleri". Categories without an entry here (a new one a scraper
  * creates) get a generic but still correct wording.
+ *
+ * A title is one phrase, with no dash or colon in it. "Diyarbakır
+ * Konserleri — Yaklaşan Konser Takvimi" appeared in Google as just "Yaklaşan
+ * Konser Takvimi": it drops a short opening part it takes for a site name,
+ * and the city went with it.
  */
 
 export type CategoryPageCopy = {
@@ -22,37 +27,37 @@ const UPDATE_NOTE = "Liste günde iki kez güncellenir.";
 const COPY: Record<string, { heading: string; title: string; lead: string }> = {
   konser: {
     heading: "Diyarbakır konserleri",
-    title: "Diyarbakır Konserleri — {ay} Konser Takvimi",
+    title: "Diyarbakır Konserleri ve {ay} Konser Takvimi",
     lead: "Diyarbakır'daki yaklaşan konserler: tarih, mekân, fiyat ve bilet bağlantılarıyla.",
   },
   tiyatro: {
     heading: "Diyarbakır tiyatro oyunları",
-    title: "Diyarbakır Tiyatro Oyunları — {ay} Tiyatro Takvimi",
+    title: "Diyarbakır Tiyatro Oyunları ve {ay} Tiyatro Takvimi",
     lead: "Diyarbakır'da sahnelenecek tiyatro oyunları ve seansları: tarih, mekân, fiyat ve bilet bağlantılarıyla.",
   },
   "stand-up": {
     heading: "Diyarbakır stand-up gösterileri",
-    title: "Diyarbakır Stand-up Gösterileri — Yaklaşan Gösteriler",
+    title: "Diyarbakır'da Yaklaşan Stand-up Gösterileri",
     lead: "Diyarbakır'daki yaklaşan stand-up gösterileri: tarih, mekân, fiyat ve bilet bağlantılarıyla.",
   },
   atolye: {
     heading: "Diyarbakır atölyeleri",
-    title: "Diyarbakır Atölyeleri — Yaklaşan Atölye ve Kurslar",
+    title: "Diyarbakır'da Yaklaşan Atölyeler ve Kurslar",
     lead: "Diyarbakır'daki yaklaşan atölyeler: tarih, mekân, fiyat ve kayıt bağlantılarıyla.",
   },
   spor: {
     heading: "Diyarbakır spor etkinlikleri",
-    title: "Diyarbakır Spor Etkinlikleri — Yaklaşan Maçlar ve Etkinlikler",
+    title: "Diyarbakır'da Yaklaşan Maçlar ve Spor Etkinlikleri",
     lead: "Diyarbakır'daki yaklaşan spor etkinlikleri: tarih, mekân, fiyat ve bilet bağlantılarıyla.",
   },
   seminer: {
     heading: "Diyarbakır seminer ve söyleşileri",
-    title: "Diyarbakır Seminer ve Söyleşileri — {ay}",
+    title: "Diyarbakır'da {ay} Seminer ve Söyleşileri",
     lead: "Diyarbakır'daki yaklaşan seminerler, söyleşiler ve konferanslar: tarih, saat ve mekân bilgileriyle.",
   },
   fuar: {
     heading: "Diyarbakır fuarları",
-    title: "Diyarbakır Fuarları — Yaklaşan Fuar ve Sergiler",
+    title: "Diyarbakır'da Yaklaşan Fuarlar ve Sergiler",
     lead: "Diyarbakır'daki yaklaşan fuarlar: tarih, mekân ve ayrıntılarıyla.",
   },
 };

@@ -7,7 +7,9 @@ import { getVenuesWithEvents } from "@/lib/venue-data";
 // The scraper writes straight to Supabase, so every request reads current data.
 export const dynamic = "force-dynamic";
 
-const TITLE = "Diyarbakır Etkinlik Mekânları — Konser ve Tiyatro Salonları";
+// One phrase, so that no part of it can be dropped from the search result
+// (see lib/category-pages.ts).
+const TITLE = "Diyarbakır'daki Etkinlik Mekânları, Konser ve Tiyatro Salonları";
 const DESCRIPTION =
   "Diyarbakır'da etkinlik düzenlenen mekânlar: konser salonları, tiyatrolar ve kültür merkezleri, her birinin yaklaşan etkinlikleriyle.";
 

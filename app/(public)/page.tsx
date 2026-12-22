@@ -35,13 +35,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
     <>
       <script
         type="application/ld+json"
-        // Gives search engines the site's name for its results.
+        // Gives search engines the site's name for its results. The host
+        // is the last alternative on purpose: Google showed the results
+        // under "Vercel", the name of the domain this subdomain sits on,
+        // and its site-name guide says to offer the site's own host as the
+        // fallback for when it will not use the name.
         dangerouslySetInnerHTML={{
           __html: serializeJsonLd({
             "@context": "https://schema.org",
             "@type": "WebSite",
             name: "Diyarbakır Etkinlik",
-            alternateName: "Diyarbakır Etkinlikleri",
+            alternateName: ["Diyarbakır Etkinlikleri", new URL(getSiteUrl()).host],
             url: `${getSiteUrl()}/`,
             inLanguage: "tr-TR",
           }),

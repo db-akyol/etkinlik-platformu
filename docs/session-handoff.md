@@ -196,6 +196,24 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   taramayı kesmiş ama dizindeki kopyaları dondurmuştu, çünkü engelli bir
   sayfanın yönlendirmesi de canonical'ı da görülemez. Kopyalar dizinden
   çıkana kadar (haftalar) bu engeli geri koymayın.
+- **Sonuçların Google'daki görünümü (2026-12-22).** `site:` aramasında her
+  sonucumuz "Vercel" site adıyla ve boş dünya simgesiyle çıkıyordu; ana
+  sayfa "Konser, Tiyatro ve Etkinlik Takvimi", konser sayfası "Yaklaşan
+  Konser Takvimi" başlığıyla, yani şehir adı olmadan görünüyordu. Nedenler:
+  simge bağlantısı (`<link rel="icon">`) `<body>`'deydi ve adresi
+  (`/icon.png?<sürüm>`) eski `/*?` robots kuralına takılıyordu; site adı
+  için Google alt alan adının kendi adını seçemeyince üst alan adınınkini
+  ("Vercel") kullanıyor; başlıkta tire ya da iki noktadan önceki kısa
+  parçayı da site adı sayıp atabiliyor. Yapılanlar: etiketler `<head>`'de,
+  robots kuralı daraltıldı, ana sayfadaki `WebSite` verisine yedek ad
+  olarak alan adı eklendi (`alternateName`), ana sayfa / kategori /
+  mekânlar / mekân başlıkları şehir adını içeren **tek parça** hâline
+  getirildi (`lib/category-pages.ts`'teki test bunu sabitliyor). Yeni
+  başlık yazarken tire, iki nokta ve dikey çizgi kullanmayın; site adını
+  yalnızca düzenin eklediği son ek taşısın. Etkinlik sayfalarının
+  "Ad – tarih, mekân" başlıkları Google'da olduğu gibi görünüyor, onlara
+  dokunulmadı. Site adı ve simge Google ana sayfayı yeniden taradıktan
+  sonra (günler–haftalar) değişir; garantisi yok.
 - **Konser başlıkları:** konser sayfalarının `<title>`'ı "<sanatçı> Diyarbakır
   Konseri – tarih, mekân" (`concertSearchName`, `lib/event-seo.ts`); Search
   Console'daki sorguların kalıbı bu.
@@ -434,7 +452,9 @@ sürece admin olmazlar.
    olmadan kopya" (22 Aralık'ta 163) azalmalı, "uygun standart etikete sahip
    alternatif sayfa" ve "yönlendirmeli sayfa" artmalı; performans raporunda
    `?gun=`/`?fiyat=` adreslerinin gösterimi `/kategori/...` ve `/`'ye
-   geçmeli.
+   geçmeli. Google'da `site:diyarbakiretkinlik.vercel.app` aramasıyla site
+   adının ("Vercel" yerine "Diyarbakır Etkinlik" ya da alan adı), simgenin
+   ve başlıkların değişip değişmediğine de bakın.
 6. Sıra yükseltmek için siteye dışarıdan bağlantı (mekânlar, yerel haber
    siteleri). Kod tarafında başlık/açıklama işi büyük ölçüde bitti.
 7. Instagram'da otomatik paylaşım (Business hesap + Facebook sayfası + API
