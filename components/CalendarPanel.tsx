@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import ListingLink from "@/components/ListingLink";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import { buildListingHref, calendarStartMonth, type ListingParams } from "@/lib/event-filters";
 import { formatDayLong, formatMonthLabel } from "@/lib/format-event";
@@ -97,7 +97,7 @@ export default function CalendarPanel({
           }
 
           return (
-            <Link
+            <ListingLink
               key={key}
               href={buildListingHref(params, { gun: isSelected ? undefined : key })}
               scroll={false}
@@ -110,7 +110,7 @@ export default function CalendarPanel({
               }`}
             >
               {day}
-            </Link>
+            </ListingLink>
           );
         })}
       </div>

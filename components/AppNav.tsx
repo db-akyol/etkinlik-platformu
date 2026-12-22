@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import ListingLink from "@/components/ListingLink";
 import { usePathname, useSearchParams } from "next/navigation";
 import { CompassIcon, HeartIcon, MapPinIcon, UserIcon } from "@/components/icons";
 import { buildListingHref, listingParamsFromUrl, type ListingParams } from "@/lib/event-filters";
@@ -48,14 +48,14 @@ export function TopNav() {
   return (
     <nav aria-label="Ana menü" className="hidden items-center gap-1 md:flex">
       {items.map((item) => (
-        <Link
+        <ListingLink
           key={item.key}
           href={item.href}
           aria-current={active === item.key ? "page" : undefined}
           className="rounded-full px-3.5 py-2 text-sm font-semibold text-muted transition-colors hover:text-foreground aria-[current=page]:bg-surface-muted aria-[current=page]:text-foreground"
         >
           {item.label}
-        </Link>
+        </ListingLink>
       ))}
     </nav>
   );
@@ -84,7 +84,7 @@ export function BottomNav({ isLoggedIn }: { isLoggedIn: boolean }) {
       className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-surface/95 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
     >
       {items.map(({ key, href, label, Icon }) => (
-        <Link
+        <ListingLink
           key={key}
           href={href}
           aria-current={active === key ? "page" : undefined}
@@ -92,7 +92,7 @@ export function BottomNav({ isLoggedIn }: { isLoggedIn: boolean }) {
         >
           <Icon size={22} />
           {label}
-        </Link>
+        </ListingLink>
       ))}
     </nav>
   );

@@ -23,12 +23,18 @@ export default function robots(): MetadataRoute.Robots {
         // /favoriler needs a session, /giris and /kayit are bare forms, and
         // /offline is the service worker's fallback page.
         //
-        // "/*?" keeps crawlers off every filtered view (?gun=, ?fiyat=,
-        // ?gorunum=, ?q=). Each canonicalises to its unfiltered page, but the
-        // calendar × price × map combinations are endless: by November 2026
-        // Google had crawled 146 of them ("duplicate without user-selected
-        // canonical"), time it didn't spend on event pages.
-        disallow: ["/admin", "/favoriler", "/giris", "/kayit", "/offline", "/*?"],
+        //
+        // Searches (?q=) are endless and never worth a visit. The other
+        // filtered views (?gun=, ?fiyat=, ?gorunum=) are deliberately NOT
+        // blocked, though from November 2026 they were: Google had indexed
+        // dozens of them, and a blocked page can never be seen to redirect
+        // or to name its canonical, so those copies stayed in the results
+        // with whatever they showed in November while the real pages sat
+        // behind them. Left crawlable, a past day redirects (middleware.ts),
+        // an upcoming one is noindex and the rest name their canonical; the
+        // links to them are nofollow so no new ones are found (see
+        // `listingLinkRel`).
+        disallow: ["/admin", "/favoriler", "/giris", "/kayit", "/offline", "/*?q=", "/*&q="],
       },
     ],
     sitemap: `${base}/sitemap.xml`,

@@ -1,26 +1,42 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isPastDay } from "@/lib/event-filters";
 
 // Two jobs:
 //
-// 1. "/?kategori=<slug>" is where category filters used to live; it now
-//    308s to the category's own page, /kategori/<slug>, keeping the other
-//    filters. The home page can't do this itself with a real status code:
-//    it streams behind a loading state, so by the time it runs the 200 is
-//    already sent and redirect() degrades to a <meta http-equiv="refresh">.
+// 1. Moves old listing URLs to where their content now is, with a 308:
+//    "/?kategori=<slug>", where category filters used to live, to the
+//    category's own page /kategori/<slug>; and a listing filtered to a day
+//    that has passed ("?gun=2026-10-24"), which can only ever be empty, to
+//    the same listing without the day. Other filters are kept. The pages
+//    can't do this themselves with a real status code: they stream behind a
+//    loading state, so by the time they run the 200 is already sent and
+//    redirect() degrades to a <meta http-equiv="refresh">.
 //
 // 2. Protects /admin/* routes. Now that public visitors can also have
 //    accounts (for favoriting), "has a session" is no longer enough — only
 //    users listed in the admin_users table may enter. See
 //    supabase/migrations/0002_*.sql.
-export async function middleware(request: NextRequest) {
-  if (request.nextUrl.pathname === "/") {
-    const slug = request.nextUrl.searchParams.get("kategori");
-    if (!slug) return NextResponse.next();
-    const url = request.nextUrl.clone();
+function listingRedirect(request: NextRequest): NextResponse | null {
+  const url = request.nextUrl.clone();
+  let moved = false;
+
+  const slug = url.pathname === "/" ? url.searchParams.get("kategori") : null;
+  if (slug) {
     url.pathname = `/kategori/${encodeURIComponent(slug)}`;
     url.searchParams.delete("kategori");
-    return NextResponse.redirect(url, 308);
+    moved = true;
+  }
+  if (isPastDay(url.searchParams.get("gun"))) {
+    url.searchParams.delete("gun");
+    moved = true;
+  }
+  return moved ? NextResponse.redirect(url, 308) : null;
+}
+
+export async function middleware(request: NextRequest) {
+  if (!request.nextUrl.pathname.startsWith("/admin")) {
+    return listingRedirect(request) ?? NextResponse.next();
   }
 
   let supabaseResponse = NextResponse.next({ request });
@@ -90,5 +106,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/admin/:path*"],
+  matcher: ["/", "/kategori/:path*", "/admin/:path*"],
 };

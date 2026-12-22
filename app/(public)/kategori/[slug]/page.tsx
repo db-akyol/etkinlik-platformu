@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import AmedsporBanner from "@/components/AmedsporBanner";
 import EventListing, { parseListingParams, type SearchParams } from "@/components/EventListing";
 import { categoryPageCopy } from "@/lib/category-pages";
+import { listingIndexing } from "@/lib/event-filters";
 import { getCategories, settle } from "@/lib/public-data";
 
 // Rendered per request, as the home page is; the event rows come from the
@@ -17,20 +18,26 @@ async function getCategory(slug: string) {
   return { category: data?.find((category) => category.slug === slug) ?? null, error };
 }
 
-export async function generateMetadata({ params }: { params: Promise<PageParams> }): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<PageParams>;
+  searchParams: Promise<SearchParams>;
+}): Promise<Metadata> {
   const { slug } = await params;
   const { category } = await getCategory(decodeURIComponent(slug));
   if (!category) return { title: "Kategori bulunamadı" };
 
   const copy = categoryPageCopy(category.slug, category.name);
   const path = `/kategori/${category.slug}`;
-  // Filtered views of this page (?gun=, ?q=, ?fiyat=, ?gorunum=) all point
-  // back to it, as the home page's do to "/". `openGraph` and `twitter` are
-  // repeated in full because Next merges metadata shallowly.
+  // Filtered views of this page point back to it or stay out of the index,
+  // as the home page's do (see `listingIndexing`). `openGraph` and `twitter`
+  // are repeated in full because Next merges metadata shallowly.
   return {
     title: copy.title,
     description: copy.description,
-    alternates: { canonical: path },
+    ...listingIndexing(parseListingParams(await searchParams), path),
     openGraph: {
       type: "website",
       locale: "tr_TR",

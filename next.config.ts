@@ -1,7 +1,14 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Every client gets the page's <title>, description, canonical and robots
+  // tags in <head>, before anything else is sent. Next's default streams
+  // them into <body> for clients it takes to run JavaScript, Googlebot
+  // among them, and they stay there after the page's scripts have run.
+  // Google ignores a canonical link outside <head>: Search Console reported
+  // "user-declared canonical: none" for pages that had one, and filed 163
+  // filtered listing URLs as duplicates without a chosen canonical.
+  htmlLimitedBots: /.*/,
   async headers() {
     return [
       {

@@ -1,7 +1,7 @@
 /**
  * The public event listing. See EventListing below for what it renders.
  */
-import Link from "next/link";
+import ListingLink from "@/components/ListingLink";
 import CalendarPanel from "@/components/CalendarPanel";
 import EventCard, { type EventWithRelations } from "@/components/EventCard";
 import { EVENT_GRID_CLASS } from "@/components/EventCardSkeleton";
@@ -227,13 +227,13 @@ export default async function EventListing({
                 <p className="text-sm text-muted tabular-nums">{items.length} etkinlik</p>
               )}
               {hasFilters && (
-                <Link
+                <ListingLink
                   href={clearHref}
                   scroll={false}
                   className="rounded-full bg-surface-muted px-3 py-1 text-[13px] font-semibold transition-colors hover:bg-line-strong"
                 >
                   Filtreleri temizle
-                </Link>
+                </ListingLink>
               )}
             </div>
             {/* Desktop only: on phones the tab bar's Keşfet/Harita do this. */}
@@ -241,7 +241,7 @@ export default async function EventListing({
               aria-label="Görünüm"
               className="ml-auto hidden shrink-0 rounded-full border border-line bg-surface p-0.5 text-sm font-semibold md:flex"
             >
-              <Link
+              <ListingLink
                 href={buildListingHref(params, { gorunum: undefined })}
                 scroll={false}
                 aria-current={!isMap ? "page" : undefined}
@@ -249,8 +249,8 @@ export default async function EventListing({
               >
                 <ListIcon size={16} />
                 Liste
-              </Link>
-              <Link
+              </ListingLink>
+              <ListingLink
                 href={buildListingHref(params, { gorunum: "harita" })}
                 scroll={false}
                 aria-current={isMap ? "page" : undefined}
@@ -258,7 +258,7 @@ export default async function EventListing({
               >
                 <MapPinIcon size={16} />
                 Harita
-              </Link>
+              </ListingLink>
             </nav>
           </div>
 
@@ -282,22 +282,22 @@ export default async function EventListing({
                 <>
                   <p className="font-semibold text-foreground">Bu seçime uyan etkinlik yok.</p>
                   <p>Başka bir gün ya da kategori seçin veya filtreleri temizleyin.</p>
-                  <Link
+                  <ListingLink
                     href={clearHref}
                     className="mt-1 rounded-full bg-dicle px-4 py-2 font-semibold text-on-dicle transition-colors hover:bg-dicle-dim"
                   >
                     Filtreleri temizle
-                  </Link>
+                  </ListingLink>
                 </>
               ) : kategori ? (
                 <>
                   <p>Bu kategoride şu anda yaklaşan etkinlik yok.</p>
-                  <Link
+                  <ListingLink
                     href="/"
                     className="mt-1 rounded-full bg-dicle px-4 py-2 font-semibold text-on-dicle transition-colors hover:bg-dicle-dim"
                   >
                     Tüm etkinliklere bak
-                  </Link>
+                  </ListingLink>
                 </>
               ) : activeCity ? (
                 <p>Şu anda yayında olan etkinlik yok. Yeni etkinlikler eklendikçe burada görünecek.</p>
@@ -309,12 +309,12 @@ export default async function EventListing({
             markers.length === 0 ? (
               <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-line-strong px-6 py-12 text-center text-sm text-muted">
                 <p>Bu etkinliklerin hiçbirinin konum bilgisi yok.</p>
-                <Link
+                <ListingLink
                   href={buildListingHref(params, { gorunum: undefined })}
                   className="rounded-full bg-dicle px-4 py-2 font-semibold text-on-dicle transition-colors hover:bg-dicle-dim"
                 >
                   Liste görünümüne dön
-                </Link>
+                </ListingLink>
               </div>
             ) : (
               <EventMap markers={markers} className="h-[32rem] w-full rounded-2xl md:h-[calc(100vh-12rem)]" />

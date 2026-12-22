@@ -10,7 +10,8 @@ ettirebilsin diye. Projenin orijinal planı için
 çalışıyor" altında: Instagram gönderi üreticisi (karusel + Reels; hafta
 sonu, ücretsiz etkinlikler, maç günü), Dicle Üniversitesi'nin yerel
 bilgisayardan çekilmesi, ulaşılamayan kaynak bildirimi, mekân sayfalarının
-arama açıklamaları.
+arama açıklamaları ve arama etiketlerinin `<head>`'e alınması (Google
+canonical'ı hiç görmüyordu, aşağıya bakın).
 
 ## Tasarım ("Uygulama gibi", 2026-09-27; `main`'de ve canlıda)
 
@@ -173,6 +174,28 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   (`venueMetaDescription`, `lib/event-seo.ts`). Search Console'da en çok
   gösterilen sayfalar mekân sayfaları; sorguların çoğunda 6–11. sıradayız,
   yani az tıklanmanın asıl nedeni başlık değil sıra.
+- **Arama etiketleri `<head>`'de; filtreli sayfalar birleşiyor (2026-12-22).**
+  Next 15, JavaScript çalıştırdığını varsaydığı istemcilere (Googlebot
+  dahil) `<title>`, açıklama, canonical ve robots etiketlerini `<body>`'nin
+  içine akıtıyor; sayfanın betikleri çalıştıktan sonra da orada kalıyorlar.
+  Google `<head>` dışındaki canonical'ı yok sayıyor: Search Console filtreli
+  bir sayfa için "kullanıcının beyan ettiği standart URL: hiçbiri" diyordu,
+  163 filtreli adres "standart sayfa olmadan kopya" sayılmıştı ve
+  gösterimlerin dörtte biri Ekim–Kasım'dan kalma, artık boş olan filtreli
+  sayfalara gidiyordu (asıl `/kategori/konser` 45. sıradaydı).
+  `next.config.ts`'teki `htmlLimitedBots: /.*/` etiketleri herkese
+  `<head>`'de veriyor — **kaldırmayın**; kontrol etmek için canlı sayfayı
+  Googlebot kullanıcı aracısıyla çekip etiketlerin `</head>`'den önce
+  geldiğine bakın (`next dev` bunu göstermez, üretim derlemesi gerekir).
+  Filtreli liste adreslerinin kuralları (`listingIndexing`,
+  `lib/event-filters.ts`): fiyat ve harita görünümü filtresiz sayfayı
+  canonical gösterir; tek gün (`?gun=`) ve arama (`?q=`) `noindex`; geçmiş
+  bir gün `middleware.ts`'te 308 ile günsüz listeye gider. Filtre linkleri
+  `rel="nofollow"` (`components/ListingLink.tsx`). `robots.txt` artık
+  yalnızca aramayı (`?q=`) kapatıyor: Kasım'da eklenen `/*?` engeli
+  taramayı kesmiş ama dizindeki kopyaları dondurmuştu, çünkü engelli bir
+  sayfanın yönlendirmesi de canonical'ı da görülemez. Kopyalar dizinden
+  çıkana kadar (haftalar) bu engeli geri koymayın.
 - **Konser başlıkları:** konser sayfalarının `<title>`'ı "<sanatçı> Diyarbakır
   Konseri – tarih, mekân" (`concertSearchName`, `lib/event-seo.ts`); Search
   Console'daki sorguların kalıbı bu.
@@ -407,7 +430,12 @@ sürece admin olmazlar.
    `titlesMatchForDedup`/`sameDayCrossSourceMatch`.
 3. **PWA ikonlarını gerçek marka görseliyle değiştirmek.**
 4. **Web push bildirimleri.**
-5. Sıra yükseltmek için siteye dışarıdan bağlantı (mekânlar, yerel haber
+5. Search Console'da "Sayfa sayısı" raporunu izlemek: "standart sayfa
+   olmadan kopya" (22 Aralık'ta 163) azalmalı, "uygun standart etikete sahip
+   alternatif sayfa" ve "yönlendirmeli sayfa" artmalı; performans raporunda
+   `?gun=`/`?fiyat=` adreslerinin gösterimi `/kategori/...` ve `/`'ye
+   geçmeli.
+6. Sıra yükseltmek için siteye dışarıdan bağlantı (mekânlar, yerel haber
    siteleri). Kod tarafında başlık/açıklama işi büyük ölçüde bitti.
-6. Instagram'da otomatik paylaşım (Business hesap + Facebook sayfası + API
+7. Instagram'da otomatik paylaşım (Business hesap + Facebook sayfası + API
    anahtarı gerekir); şimdilik gönderiler elle paylaşılıyor.

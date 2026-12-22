@@ -115,6 +115,38 @@ export function parseDayParam(gun: string | undefined): string | undefined {
   return new Date(`${gun}T00:00:00Z`).toISOString().slice(0, 10) === gun ? gun : undefined;
 }
 
+/** Whether `gun` is a real calendar day before `today` (both "YYYY-MM-DD", Istanbul). */
+export function isPastDay(gun: string | null | undefined, today: string = istanbulTodayDateString()): boolean {
+  const day = parseDayParam(gun ?? undefined);
+  return day !== undefined && day < today;
+}
+
+/**
+ * What a listing URL says about itself to search engines, as the part of a
+ * page's metadata that depends on its filters.
+ *
+ * A price filter or the map view is the same list again, so it names the
+ * unfiltered page (`path`) as its canonical. One day's events, or a search,
+ * is a different and short-lived page: it stays out of the index rather
+ * than claim to be a copy of the full list.
+ */
+export function listingIndexing(
+  params: ListingParams,
+  path: string,
+): { alternates: { canonical: string } } | { robots: { index: false; follow: true } } {
+  return params.gun || params.q ? { robots: { index: false, follow: true } } : { alternates: { canonical: path } };
+}
+
+/**
+ * `rel` for a link to a listing URL: a filtered view is not for crawlers to
+ * follow. Days, prices and the map view multiply into thousands of URLs
+ * that are all the same events, and a crawler that walks them has no visits
+ * left for the event pages.
+ */
+export function listingLinkRel(href: string): "nofollow" | undefined {
+  return href.includes("?") ? "nofollow" : undefined;
+}
+
 /**
  * Whether a stored price says "free". Scrapers write "Ücretsiz" for events
  * their source marks free, and admins type it; an empty price is unknown,

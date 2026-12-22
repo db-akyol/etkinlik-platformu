@@ -13,11 +13,14 @@ import {
   calendarStartMonth,
   getUpcomingFloor,
   isFreePrice,
+  isPastDay,
+  listingIndexing,
+  listingLinkRel,
   listingParamsFromUrl,
-  weekendRange,
   matchesPriceFilter,
   parseDayParam,
   parsePriceTL,
+  weekendRange,
 } from "./event-filters";
 
 describe("getUpcomingFloor", () => {
@@ -99,6 +102,47 @@ describe("buildListingHref", () => {
 
   test("puts the category in the path, on its own page", () => {
     assert.equal(buildListingHref({ q: "caz" }, { kategori: "stand-up" }), "/kategori/stand-up?q=caz");
+  });
+});
+
+describe("isPastDay", () => {
+  test("is true only for a real day before today", () => {
+    assert.equal(isPastDay("2026-10-24", "2026-12-22"), true);
+    assert.equal(isPastDay("2026-12-21", "2026-12-22"), true);
+    // Today's page still has tonight's events on it.
+    assert.equal(isPastDay("2026-12-22", "2026-12-22"), false);
+    assert.equal(isPastDay("2027-01-01", "2026-12-22"), false);
+  });
+
+  test("is false without a day, or with one that is not a date", () => {
+    assert.equal(isPastDay(null, "2026-12-22"), false);
+    assert.equal(isPastDay(undefined, "2026-12-22"), false);
+    assert.equal(isPastDay("dun", "2026-12-22"), false);
+    assert.equal(isPastDay("2026-02-30", "2026-12-22"), false);
+  });
+});
+
+describe("listingIndexing", () => {
+  test("the bare listing, a price filter and the map view name the unfiltered page", () => {
+    for (const params of [{}, { fiyat: "300" }, { gorunum: "harita" }, { kategori: "konser", fiyat: "ucretsiz" }]) {
+      assert.deepEqual(listingIndexing(params, "/kategori/konser"), { alternates: { canonical: "/kategori/konser" } });
+    }
+  });
+
+  test("a single day or a search stays out of the index, and claims no canonical", () => {
+    for (const params of [{ gun: "2026-12-25" }, { q: "caz" }, { gun: "2026-12-25", fiyat: "300", gorunum: "harita" }]) {
+      assert.deepEqual(listingIndexing(params, "/"), { robots: { index: false, follow: true } });
+    }
+  });
+});
+
+describe("listingLinkRel", () => {
+  test("marks a filtered view nofollow and leaves a page of its own alone", () => {
+    assert.equal(listingLinkRel("/?gun=2026-12-25"), "nofollow");
+    assert.equal(listingLinkRel("/kategori/konser?fiyat=300&gorunum=harita"), "nofollow");
+    assert.equal(listingLinkRel("/"), undefined);
+    assert.equal(listingLinkRel("/kategori/konser"), undefined);
+    assert.equal(listingLinkRel("/bu-hafta-sonu"), undefined);
   });
 });
 

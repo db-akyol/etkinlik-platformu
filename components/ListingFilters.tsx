@@ -1,4 +1,4 @@
-import Link from "next/link";
+import ListingLink from "@/components/ListingLink";
 import { addCalendarDays, buildListingHref, type ListingParams } from "@/lib/event-filters";
 import { formatDayChip, formatDayLong } from "@/lib/format-event";
 import type { Category } from "@/lib/supabase/types";
@@ -43,7 +43,7 @@ export function SideFilters({
     <>
       <div>
         <h2 className="mb-1.5 px-2.5 text-[13px] font-semibold text-muted">Kategori</h2>
-        <Link
+        <ListingLink
           href={buildListingHref(params, { kategori: undefined })}
           scroll={false}
           aria-current={!params.kategori ? "true" : undefined}
@@ -51,9 +51,9 @@ export function SideFilters({
         >
           Tümü
           <span className="text-[13px] text-muted tabular-nums">{totalCount}</span>
-        </Link>
+        </ListingLink>
         {visibleCategories(categories, params.kategori).map((category) => (
-          <Link
+          <ListingLink
             key={category.id}
             href={buildListingHref(params, { kategori: category.slug })}
             scroll={false}
@@ -62,13 +62,13 @@ export function SideFilters({
           >
             {category.name}
             <span className="text-[13px] text-muted tabular-nums">{category.count}</span>
-          </Link>
+          </ListingLink>
         ))}
       </div>
       <div>
         <h2 className="mb-1.5 px-2.5 text-[13px] font-semibold text-muted">Fiyat</h2>
         {PRICE_FILTERS.map((filter) => (
-          <Link
+          <ListingLink
             key={filter.value || "hepsi"}
             href={buildListingHref(params, { fiyat: filter.value || undefined })}
             scroll={false}
@@ -76,7 +76,7 @@ export function SideFilters({
             className={rowClass}
           >
             {filter.label}
-          </Link>
+          </ListingLink>
         ))}
       </div>
     </>
@@ -103,7 +103,7 @@ export function DateStrip({
 
   return (
     <nav aria-label="Gün seç" className="-mx-4 flex gap-2 overflow-x-auto px-4 pt-3.5 pb-1 [scrollbar-width:none] md:hidden">
-      <Link
+      <ListingLink
         href={buildListingHref(params, { gun: undefined })}
         scroll={false}
         aria-current={!params.gun ? "true" : undefined}
@@ -111,12 +111,12 @@ export function DateStrip({
       >
         <span className="text-[11px] opacity-80">Tüm</span>
         <span className="font-display text-sm leading-none font-extrabold">günler</span>
-      </Link>
+      </ListingLink>
       {/* Its own page rather than a filter: see app/(public)/bu-hafta-sonu. */}
-      <Link href="/bu-hafta-sonu" className={`${cellClass} border-line bg-surface`}>
+      <ListingLink href="/bu-hafta-sonu" className={`${cellClass} border-line bg-surface`}>
         <span className="text-[11px] opacity-80">Hafta</span>
         <span className="font-display text-sm leading-none font-extrabold">sonu</span>
-      </Link>
+      </ListingLink>
       {days.map((key, i) => {
         const chip = formatDayChip(key);
         const label = i === 0 ? "Bugün" : chip.weekday;
@@ -139,7 +139,7 @@ export function DateStrip({
         }
 
         return (
-          <Link
+          <ListingLink
             key={key}
             href={buildListingHref(params, { gun: isSelected ? undefined : key })}
             scroll={false}
@@ -152,7 +152,7 @@ export function DateStrip({
             }`}
           >
             {content}
-          </Link>
+          </ListingLink>
         );
       })}
     </nav>
@@ -174,16 +174,16 @@ export function FilterChips({
 
   return (
     <nav aria-label="Filtreler" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-3 [scrollbar-width:none] md:hidden">
-      <Link
+      <ListingLink
         href={buildListingHref(params, { kategori: undefined })}
         scroll={false}
         aria-current={!params.kategori ? "true" : undefined}
         className={chipClass}
       >
         Tümü <span className="text-[13px] opacity-60 tabular-nums">{totalCount}</span>
-      </Link>
+      </ListingLink>
       {visibleCategories(categories, params.kategori).map((category) => (
-        <Link
+        <ListingLink
           key={category.id}
           href={buildListingHref(params, { kategori: category.slug })}
           scroll={false}
@@ -191,13 +191,13 @@ export function FilterChips({
           className={chipClass}
         >
           {category.name} <span className="text-[13px] opacity-60 tabular-nums">{category.count}</span>
-        </Link>
+        </ListingLink>
       ))}
       <span aria-hidden="true" className="my-2 w-px shrink-0 bg-line-strong" />
       {PRICE_FILTERS.filter((filter) => filter.value).map((filter) => {
         const isSelected = params.fiyat === filter.value;
         return (
-          <Link
+          <ListingLink
             key={filter.value}
             href={buildListingHref(params, { fiyat: isSelected ? undefined : filter.value })}
             scroll={false}
@@ -205,7 +205,7 @@ export function FilterChips({
             className={chipClass}
           >
             {filter.label}
-          </Link>
+          </ListingLink>
         );
       })}
     </nav>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { permanentRedirect } from "next/navigation";
 import AmedsporBanner from "@/components/AmedsporBanner";
 import EventListing, { parseListingParams, type SearchParams } from "@/components/EventListing";
-import { buildListingHref } from "@/lib/event-filters";
+import { buildListingHref, listingIndexing } from "@/lib/event-filters";
 import { serializeJsonLd } from "@/lib/event-seo";
 import { getSiteUrl } from "@/lib/site-url";
 
@@ -11,17 +11,18 @@ import { getSiteUrl } from "@/lib/site-url";
 // from a short-lived cache, see lib/public-data.ts.
 export const dynamic = "force-dynamic";
 
-// Every filtered view (?gun=, ?q=, ?fiyat=, ?gorunum=) is the same set of
-// events in a different order or subset, so they all point back to the bare
-// listing instead of competing with it for the same search results.
-// Categories are the exception: they have their own pages, /kategori/<slug>.
+// A price filter or the map view (?fiyat=, ?gorunum=) is the same list
+// again, so it points back to the bare listing instead of competing with it
+// for the same search results; a single day or a search stays out of the
+// index (see `listingIndexing`). Categories have their own pages,
+// /kategori/<slug>.
 //
-// Only `alternates` is set: Next merges metadata shallowly, so re-declaring
+// Nothing else is set: Next merges metadata shallowly, so re-declaring
 // `openGraph` here just to add a `url` would discard the image, title and
 // description the root layout supplies.
-export const metadata: Metadata = {
-  alternates: { canonical: "/" },
-};
+export async function generateMetadata({ searchParams }: { searchParams: Promise<SearchParams> }): Promise<Metadata> {
+  return listingIndexing(parseListingParams(await searchParams), "/");
+}
 
 export default async function Home({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = parseListingParams(await searchParams);
