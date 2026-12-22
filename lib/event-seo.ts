@@ -54,9 +54,27 @@ function realEndAt(event: Pick<SeoEvent, "start_at" | "end_at">): string | null 
   return event.end_at && event.end_at > event.start_at ? event.end_at : null;
 }
 
-/** Sources without a real description often repeat the title there. */
+/**
+ * Sources without a real description often repeat the title there, and
+ * bubilet's is a "Sanatçılar: …" line that is either a placeholder
+ * ("Sanatçı") or the artist the title already names. Neither is worth a
+ * search result's 160 characters.
+ */
 function realDescription(event: Pick<SeoEvent, "title" | "description">): string | null {
-  const text = event.description?.replace(/\s+/g, " ").trim();
+  const title = event.title.toLocaleLowerCase("tr-TR");
+  const text = (event.description ?? "")
+    .split("\n")
+    .filter((line) => {
+      const artists = line.match(/^\s*Sanatçılar:\s*(.*)$/u)?.[1];
+      if (artists === undefined) return true;
+      return artists
+        .split(",")
+        .map((name) => name.trim().toLocaleLowerCase("tr-TR"))
+        .some((name) => name && !/^sanatçı(lar)?$/u.test(name) && !title.includes(name));
+    })
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
   return text && text !== event.title.trim() ? text : null;
 }
 
@@ -102,6 +120,44 @@ export function eventMetaDescription(event: SeoEvent): string {
   ].filter(Boolean);
   const text = parts.join(" ");
   return text.length <= MAX_DESCRIPTION ? text : `${text.slice(0, MAX_DESCRIPTION - 1).trimEnd()}…`;
+}
+
+/** "Valora Events - Özbilek Garden Etkinlikleri — Diyarbakır" (the layout adds the site's name). */
+export function venuePageTitle(name: string): string {
+  return name.toLocaleLowerCase("tr-TR").includes(CITY.toLocaleLowerCase("tr-TR"))
+    ? `${name} Etkinlikleri`
+    : `${name} Etkinlikleri — ${CITY}`;
+}
+
+/**
+ * A venue page's description names what is actually on: "… yaklaşan
+ * etkinlikler: Sıla (23 Ocak), Emir Can İğrek (3 Şubat) ve 4 etkinlik
+ * daha." People searching a venue's name want to know what is on there, and
+ * a sentence that is the same for every venue tells them nothing. Each show
+ * once, at its first date, soonest first, as many as fit.
+ */
+export function venueMetaDescription(name: string, events: Pick<SeoEvent, "title" | "start_at">[]): string {
+  const place = name.toLocaleLowerCase("tr-TR").includes(CITY.toLocaleLowerCase("tr-TR")) ? name : `${name} (${CITY})`;
+  const shows = new Map<string, string>();
+  for (const event of [...events].sort((a, b) => a.start_at.localeCompare(b.start_at))) {
+    const { title } = splitEventTitle(event.title);
+    if (!shows.has(title)) shows.set(title, formatIstanbul(event.start_at, { day: "numeric", month: "long" }));
+  }
+  if (shows.size === 0) return `${place} etkinlik takvimi: tarih, fiyat ve bilet bağlantılarıyla.`;
+
+  const head = `${place} yaklaşan etkinlikler: `;
+  const tail = " Tarih, fiyat ve bilet bağlantılarıyla.";
+  const names = [...shows].map(([title, date]) => `${title} (${date})`);
+  // As many as fit; the first always goes in, cut short if it must be.
+  let listed = 1;
+  const text = (count: number) => {
+    const rest = names.length - count;
+    return `${head}${names.slice(0, count).join(", ")}${rest > 0 ? ` ve ${rest} etkinlik daha` : ""}.`;
+  };
+  while (listed < names.length && text(listed + 1).length <= MAX_DESCRIPTION) listed++;
+  const list = text(listed);
+  if (list.length > MAX_DESCRIPTION) return `${list.slice(0, MAX_DESCRIPTION - 1).trimEnd()}…`;
+  return list.length + tail.length <= MAX_DESCRIPTION ? `${list}${tail}` : list;
 }
 
 /**

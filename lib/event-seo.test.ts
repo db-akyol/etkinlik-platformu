@@ -6,7 +6,15 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { eventJsonLd, eventMetaDescription, eventPageTitle, isPastEvent, serializeJsonLd } from "./event-seo";
+import {
+  eventJsonLd,
+  eventMetaDescription,
+  eventPageTitle,
+  isPastEvent,
+  serializeJsonLd,
+  venueMetaDescription,
+  venuePageTitle,
+} from "./event-seo";
 
 const EVENT = {
   title: "Hep Yek - İSTANBUL DT - 22.DOA",
@@ -67,6 +75,59 @@ describe("eventMetaDescription", () => {
     assert.ok(!text.includes("Bilet"));
     assert.ok(text.length <= 160, `length ${text.length}`);
     assert.ok(text.endsWith("…"));
+  });
+});
+
+describe("eventMetaDescription and artist lines", () => {
+  const concert = { ...EVENT, price: null, venue: null, title: "Çelik Konseri" };
+
+  test("drops an artist line that is a placeholder or repeats the title", () => {
+    for (const description of ["Sanatçılar: Sanatçı", "Sanatçılar: Çelik"]) {
+      assert.equal(eventMetaDescription({ ...concert, description }), "Çelik Konseri: 2 Ekim 2026 Cuma 20:00, Diyarbakır.");
+    }
+  });
+
+  test("keeps artists the title does not name, and the text around the line", () => {
+    assert.match(eventMetaDescription({ ...concert, description: "Sanatçılar: Çelik, Sıla" }), /Sanatçılar: Çelik, Sıla$/);
+    assert.match(
+      eventMetaDescription({ ...concert, description: "Sanatçılar: Sanatçı\nAçık havada." }),
+      /Diyarbakır\. Açık havada\.$/,
+    );
+  });
+});
+
+describe("venue pages", () => {
+  const show = (title: string, start_at: string) => ({ title, start_at });
+
+  test("names the venue's city in the title unless its name already does", () => {
+    assert.equal(venuePageTitle("Holly Stone Performance Hall"), "Holly Stone Performance Hall Etkinlikleri — Diyarbakır");
+    assert.equal(venuePageTitle("Diyarbakır Devlet Tiyatrosu"), "Diyarbakır Devlet Tiyatrosu Etkinlikleri");
+  });
+
+  test("lists what is on, each show once at its first date, soonest first", () => {
+    assert.equal(
+      venueMetaDescription("Valora Events", [
+        show("Emir Can İğrek Konseri", "2027-02-03T18:00:00.000Z"),
+        show("Hep Yek - İSTANBUL DT - 22.DOA", "2027-01-24T17:00:00.000Z"),
+        show("Hep Yek - İSTANBUL DT - 22.DOA", "2027-01-23T17:00:00.000Z"),
+      ]),
+      "Valora Events (Diyarbakır) yaklaşan etkinlikler: Hep Yek (23 Ocak), Emir Can İğrek Konseri (3 Şubat). Tarih, fiyat ve bilet bağlantılarıyla.",
+    );
+  });
+
+  test("counts what does not fit and never passes 160 characters", () => {
+    const many = Array.from({ length: 12 }, (_, i) =>
+      show(`Uzun Adlı Bir Gösteri ${i + 1}`, `2027-01-${String(i + 10)}T17:00:00.000Z`),
+    );
+    const text = venueMetaDescription("Diyarbakır Devlet Tiyatrosu", many);
+    assert.ok(text.length <= 160, `length ${text.length}`);
+    assert.match(text, /^Diyarbakır Devlet Tiyatrosu yaklaşan etkinlikler: Uzun Adlı Bir Gösteri 1 \(10 Ocak\)/);
+    assert.match(text, / ve \d+ etkinlik daha\./);
+    assert.ok(venueMetaDescription("X", [show("a".repeat(300), "2027-01-10T17:00:00.000Z")]).length <= 160);
+  });
+
+  test("says so plainly when nothing is on", () => {
+    assert.equal(venueMetaDescription("Babel Terrace", []), "Babel Terrace (Diyarbakır) etkinlik takvimi: tarih, fiyat ve bilet bağlantılarıyla.");
   });
 });
 

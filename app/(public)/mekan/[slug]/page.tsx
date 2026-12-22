@@ -6,7 +6,7 @@ import { EVENT_GRID_CLASS } from "@/components/EventCardSkeleton";
 import EventMap from "@/components/EventMap";
 import { ChevronLeftIcon } from "@/components/icons";
 import { groupSessions } from "@/lib/event-groups";
-import { serializeJsonLd } from "@/lib/event-seo";
+import { serializeJsonLd, venueMetaDescription, venuePageTitle } from "@/lib/event-seo";
 import { getSiteUrl } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase/server";
 import { getVenuesWithEvents } from "@/lib/venue-data";
@@ -31,8 +31,8 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   const venue = await getVenue(decodeURIComponent(slug)).catch(() => null);
   if (!venue) return { title: "Mekân bulunamadı" };
 
-  const title = `${venue.name} Etkinlikleri — Diyarbakır`;
-  const description = `${venue.name} (Diyarbakır) yaklaşan etkinlikleri: konserler, oyunlar ve gösteriler; tarih, fiyat ve bilet bağlantılarıyla. Liste günde iki kez güncellenir.`;
+  const title = venuePageTitle(venue.name);
+  const description = venueMetaDescription(venue.name, venue.events);
   const path = `/mekan/${venue.slug}`;
   return {
     title,
