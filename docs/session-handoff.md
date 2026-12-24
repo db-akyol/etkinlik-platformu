@@ -214,6 +214,22 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   "Ad – tarih, mekân" başlıkları Google'da olduğu gibi görünüyor, onlara
   dokunulmadı. Site adı ve simge Google ana sayfayı yeniden taradıktan
   sonra (günler–haftalar) değişir; garantisi yok.
+- **Google'a yeniden taratma (2026-12-24).** Search Console'daki "Dizine
+  eklenmesini iste" bu mülkte 22 ve 24 Aralık'ta günün ilk denemesinde
+  "günlük kota aşıldı" verdi; topluluk raporlarına göre `vercel.app` alt
+  alan adlarında sık görülen bir durum (resmî açıklaması yok). O düğmeye
+  güvenmeyin. Google'a "bu sayfa değişti" demenin kalan yolu site
+  haritasındaki `lastmod`; Google bu tarihlere yalnızca tutarlı ve doğru
+  oldukları sürece bakıyor, her istekte "şimdi" yazan bir haritayı ise
+  tümden yok sayabiliyor. `app/sitemap.ts` artık hiçbir satıra "şimdi"
+  yazmıyor: etkinlik sayfası ilk görüldüğü zamanı, liste sayfaları en yeni
+  etkinliklerini ya da günün başını, hepsi en az
+  `MARKUP_CHANGED_AT`'i (`lib/sitemap-dates.ts`) taşıyor. Şablonda arama
+  motorunun okuduğu bir şey (başlık, `<head>`, yapısal veri, bağlantılar)
+  değişirse o sabiti ileri alın; her deploy'da değil. 24 Aralık itibarıyla
+  Google ana sayfayı (24 Aralık) ve konser sayfasını (23 Aralık) kendiliğinden
+  yeniden taramış ve ikisinde de beyan edilen canonical'ı görüyor; mekân ve
+  etkinlik sayfalarının çoğu hâlâ Kasım–Aralık başındaki hâliyle dizinde.
 - **Konser başlıkları:** konser sayfalarının `<title>`'ı "<sanatçı> Diyarbakır
   Konseri – tarih, mekân" (`concertSearchName`, `lib/event-seo.ts`); Search
   Console'daki sorguların kalıbı bu.
