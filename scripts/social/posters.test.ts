@@ -12,15 +12,28 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 
 /** A stand-in for fetch that answers by address. */
 const fetcher = (answers: Record<string, () => Response | Promise<Response>>): typeof fetch =>
-  ((url: string, init?: RequestInit) => {
-    const answer = answers[url];
-    if (!answer) return Promise.reject(Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } }));
-    return Promise.race([
-      Promise.resolve(answer()),
+  ((url: string, init?: RequestInit) =>
+    new Promise<Response>((resolve, reject) => {
+      const answer = answers[url];
+      if (!answer) {
+        reject(Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } }));
+        return;
+      }
+      // A request on its way keeps the process alive, as its socket does.
+      // AbortSignal.timeout's own timer does not: with nothing else to wait
+      // for, Node would stop before the timer ever fired.
+      const onItsWay = setInterval(() => {}, 1_000);
+      const settle = (how: () => void) => {
+        clearInterval(onItsWay);
+        how();
+      };
       // As fetch does: give up when the signal says so.
-      new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason))),
-    ]);
-  }) as typeof fetch;
+      init?.signal?.addEventListener("abort", () => settle(() => reject(init.signal!.reason)));
+      Promise.resolve(answer()).then(
+        (response) => settle(() => resolve(response)),
+        (err) => settle(() => reject(err)),
+      );
+    })) as typeof fetch;
 
 const picture = (type = "image/jpeg") => new Response(JPEG, { headers: { "content-type": type } });
 const never = () => new Promise<Response>(() => {});
