@@ -169,6 +169,15 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   yerine kulüp arması kullanılıyor. Açıklamanın altında hesabı elle
   doğrulanmış mekânlar ve maç varsa kulüp etiketleniyor (`VENUE_ACCOUNTS`,
   `weekend-post.ts`); hesabı kesin olmayan mekân etiketlenmiyor.
+  Afişler çizimden önce bir kez indirilip sayfalara gömülüyor
+  (`posters.ts`, 2026-12-24): eskiden her sayfa afişini kendisi çekiyordu ve
+  yanıt vermeyen tek bir sunucu bütün gönderiyi zaman aşımına düşürüyordu
+  (`dicle.edu.tr` GitHub'ın makinelerine yanıt vermiyor; 24 Aralık'ta hafta
+  sonu gönderisi bu yüzden çizilemedi). Zamanında gelmeyen afişin etkinliği
+  afişsiz (baş harfli kutu) çiziliyor ve iş akışının özetinde hangi afişin
+  neden gelmediği uyarı olarak yazıyor. Dicle etkinlikleri GitHub'da çizilen
+  gönderide bu yüzden afişsiz; kalıcı çözüm o afişleri kendi depomuza
+  kopyalamak olurdu (yapılmadı).
 - **Mekân sayfalarının arama açıklaması (2026-12-22).** Her mekân için aynı
   olan genel cümle yerine sıradaki etkinlikleri adı ve tarihiyle sayıyor
   (`venueMetaDescription`, `lib/event-seo.ts`). Search Console'da en çok

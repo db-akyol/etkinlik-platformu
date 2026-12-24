@@ -73,7 +73,7 @@ export interface PostEvent {
 }
 
 export interface PostItem {
-  /** The event's poster, shown small beside the line. */
+  /** The event's poster, shown small beside the line: its address, or the picture itself once fetched. */
   image: string | null;
   /** An Amedspor match, which has no poster: shown with the club's crest. */
   match: boolean;
@@ -165,6 +165,26 @@ export function buildWeekendPost(
     });
   }
   return { kind, range: formatDayRange(from, to), days, total: days.reduce((sum, day) => sum + day.items.length, 0) };
+}
+
+/** Every poster the post shows, once each, in the order the events are shown. */
+export function posterUrls(post: WeekendPost): string[] {
+  return [...new Set(post.days.flatMap((day) => day.items.flatMap((item) => (item.image ? [item.image] : []))))];
+}
+
+/**
+ * The post with each poster's address replaced by the picture fetched from
+ * it (scripts/social/posters.ts). An event whose poster did not come is
+ * drawn as one that never had a poster; nothing else about it changes.
+ */
+export function withPosters(post: WeekendPost, pictures: ReadonlyMap<string, string>): WeekendPost {
+  return {
+    ...post,
+    days: post.days.map((day) => ({
+      ...day,
+      items: day.items.map((item) => (item.image ? { ...item, image: pictures.get(item.image) ?? null } : item)),
+    })),
+  };
 }
 
 export type SlideRow = { kind: "day"; label: string; continued: boolean } | { kind: "item"; item: PostItem };

@@ -12,8 +12,9 @@ import path from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 
 import { buildMatchCaption, type MatchPost } from "./match-post";
+import { fetchPosters } from "./posters";
 import { matchScenes, matchSlides, POST_SIZE, postSlides, REEL_SIZE, reelScenes, SCENE_EXIT_MS, type Scene } from "./slides";
-import { buildCaption, type WeekendPost } from "./weekend-post";
+import { buildCaption, posterUrls, withPosters, type WeekendPost } from "./weekend-post";
 
 const FPS = 30;
 
@@ -120,8 +121,15 @@ async function drawAll(slides: string[], scenes: Scene[], caption: string, outDi
 }
 
 export async function draw(post: WeekendPost, outDir: string) {
-  const drawn = await drawAll(postSlides(post), reelScenes(post), buildCaption(post), outDir);
-  console.log(`${post.total} event(s) for ${post.range}: ${drawn}`);
+  // The posters come first, so that no page waits on a host while it is drawn (see posters.ts).
+  const { pictures, missing } = await fetchPosters(posterUrls(post));
+  const shown = withPosters(post, pictures);
+  const drawn = await drawAll(postSlides(shown), reelScenes(shown), buildCaption(post), outDir);
+  console.log(`${post.total} event(s) for ${post.range}, ${pictures.size} poster(s): ${drawn}`);
+  if (missing.length > 0) {
+    // ::warning:: shows on the run's summary page without failing it.
+    console.log(`::warning::Drawn without ${missing.length} poster(s) that did not come: ${missing.join(", ")}`);
+  }
 }
 
 export async function drawMatch(post: MatchPost, outDir: string) {

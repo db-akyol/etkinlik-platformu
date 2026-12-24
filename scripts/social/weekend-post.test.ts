@@ -8,7 +8,9 @@ import {
   buildCaption,
   buildWeekendPost,
   paginate,
+  posterUrls,
   venueAccounts,
+  withPosters,
   ROWS_PER_SLIDE,
   type PostEvent,
   type WeekendPost,
@@ -82,6 +84,61 @@ describe("match rows", () => {
   test("leaves other events and matches with a poster alone", () => {
     assert.equal(itemOf({ source_url: "https://www.bubilet.com.tr/x" }).match, false);
     assert.equal(itemOf({ source_url: tff, image_url: "https://example.com/a.jpg" }).match, false);
+  });
+});
+
+describe("posters that do not arrive", () => {
+  const dicle = "https://dicle.edu.tr/minio/afis.jpg";
+  const bubilet = "https://cdn.bubilet.com.tr/files/oyun.jpg";
+  const tff = "https://www.tff.org/Default.aspx?pageID=29&macId=317922";
+  const build = () =>
+    buildWeekendPost(
+      [
+        event("Nanomalzemeler Semineri", "2026-12-25T08:00:00.000Z", { image_url: dicle }),
+        event("Palyaço Bar", "2026-12-25T17:00:00.000Z", { image_url: bubilet }),
+        event("Söyleşi", "2026-12-26T11:00:00.000Z"),
+        event("Amedspor – Göztepe", "2026-12-26T14:00:00.000Z", { source_url: tff }),
+        // The same play on a second evening, with the same poster.
+        event("Palyaço Bar", "2026-12-27T17:00:00.000Z", { image_url: bubilet }),
+      ],
+      "2026-12-25",
+      "2026-12-27",
+    );
+  const images = (post: WeekendPost) => post.days.flatMap((day) => day.items.map((item) => item.image));
+
+  test("lists each poster once, in the order the events are shown", () => {
+    assert.deepEqual(posterUrls(build()), [dicle, bubilet]);
+    assert.deepEqual(posterUrls(postOf([3, 2])), []);
+  });
+
+  const picture = "data:image/jpeg;base64,AAAA";
+
+  test("shows the picture fetched for a poster, and an event whose poster did not come as one without", () => {
+    const post = build();
+    const shown = withPosters(post, new Map([[bubilet, picture]]));
+    // The play's two evenings get the very same picture: the reel shows a repeated one once.
+    assert.deepEqual(images(shown), [null, picture, null, null, picture]);
+    // Nothing else about the post changes: the same events, in the same words.
+    assert.equal(shown.total, post.total);
+    assert.equal(buildCaption(shown), buildCaption(post));
+    assert.deepEqual(
+      shown.days.map((day) => day.items.map((item) => ({ ...item, image: null }))),
+      post.days.map((day) => day.items.map((item) => ({ ...item, image: null }))),
+    );
+  });
+
+  test("keeps the crest for a match and does not give one to anything else", () => {
+    const shown = withPosters(build(), new Map());
+    assert.deepEqual(
+      shown.days.flatMap((day) => day.items.map((item) => item.match)),
+      [false, false, false, true, false],
+    );
+  });
+
+  test("leaves the post it was given untouched", () => {
+    const post = build();
+    withPosters(post, new Map());
+    assert.deepEqual(images(post), [dicle, bubilet, null, null, bubilet]);
   });
 });
 
