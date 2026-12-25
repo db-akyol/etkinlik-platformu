@@ -175,6 +175,11 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   (`lib/withdrawn.ts`), çalıştırmaya uyarı olarak yazıyor ("No longer
   listed by their source", her satırda kaydın kimliği ve kaynak adresi) ve
   zamanı gelenleri **siliyor** (proje sahibinin kararı, 2026-12-25).
+  O gün raporlanan dokuz kayıt (Biletinial'dan sekiz seans ve Biletix'in
+  iptal ettiği gösteri) kaynakların kendi sayfalarından doğrulandıktan sonra
+  `remove` girdisiyle silindi. Beklemeli (kendiliğinden) silme henüz bir
+  zamanlanmış çalıştırmada görülmedi; ilk görüldüğünde çalıştırmanın
+  sayfasından kontrol edilmeli.
   - **Ne zaman silinir:** bir kayıt, aralarında en az 6 saat olan art arda
     iki çalıştırmada da eksikse (`planRemoval`). Tek seferlik eksik yanıt
     ya da dakikalar arayla elle başlatılan iki çalıştırma kayıt sildirmez.
@@ -235,7 +240,8 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   yerine geçer (`parseOccasion`, `weekend-post.ts`). Geçmiş günler
   çizilmez, tarih ya da başlık hatalıysa iş akışı ne yazılması gerektiğini
   söyleyerek durur. Kapakta sorunun son sözcükleri ("ne var?") satır
-  sonunda bölünmez.
+  sonunda bölünmez. İlk `occasion` gönderisi (yılbaşı haftası, 31 Aralık –
+  3 Ocak) 25 Aralık'ta paylaşıldı.
   "Draw social post" iş akışı (`social-post.yml`, elle, `kind` girdisiyle;
   `occasion` için `from`, `to`, `headline`, `hashtags`)
   canlı veriden çizip sonucu artifact olarak bırakır; **hiçbir şey otomatik
@@ -576,3 +582,14 @@ sürece admin olmazlar.
    siteleri). Kod tarafında başlık/açıklama işi büyük ölçüde bitti.
 6. Instagram'da otomatik paylaşım (Business hesap + Facebook sayfası + API
    anahtarı gerekir); şimdilik gönderiler elle paylaşılıyor.
+7. Bubilet'i "listeden çıkan seans" kuralına katmak: `bubilet_fetch.py`
+   atladığı kategoriyi bildirmeli ve her etkinliğin bütün tarihlerini
+   okumalı (yukarıda "Bubilet değerlendirilmez"). 25 Aralık'taki ilk raporda
+   eksik görünen üç Bubilet kaydı Bubilet'in kendi sayfalarından
+   doğrulandı: üçü de başka güne alınmış ("Jurnal" 19 Şubat → 10 Ocak;
+   "Karlar Ülkesi Gizemli Orman" ve "Fehim Paşa Konağı" 21 Şubat → 20
+   Şubat). Yeni tarihler sitede var, eski tarihli satırlar da duruyor
+   (kartta "2 seans" görünüyor).
+8. Yeni tarama saatinin (06:23 ve 18:23 UTC, 25 Aralık akşamı devreye
+   girdi) gecikmeyi azaltıp azaltmadığına bakmak; gecikme sürerse iş akışını
+   dışarıdan tetiklemek gerekir.
