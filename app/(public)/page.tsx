@@ -4,6 +4,7 @@ import AmedsporBanner from "@/components/AmedsporBanner";
 import EventListing, { parseListingParams, type SearchParams } from "@/components/EventListing";
 import { buildListingHref, listingIndexing } from "@/lib/event-filters";
 import { serializeJsonLd } from "@/lib/event-seo";
+import { organizationJsonLd, webSiteJsonLd } from "@/lib/site-identity";
 import { getSiteUrl } from "@/lib/site-url";
 
 // Rendered per request: the page depends on the visitor's session and
@@ -31,25 +32,20 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
   // (and search engines that indexed it) move to the category's own page.
   if (params.kategori) permanentRedirect(buildListingHref(params));
 
+  // The site's name for its search results, and the accounts elsewhere that
+  // are its own: see lib/site-identity.ts. Google reads both from the home
+  // page alone.
+  const siteUrl = getSiteUrl();
+
   return (
     <>
       <script
         type="application/ld+json"
-        // Gives search engines the site's name for its results. The host
-        // is the last alternative on purpose: Google showed the results
-        // under "Vercel", the name of the domain this subdomain sits on,
-        // and its site-name guide says to offer the site's own host as the
-        // fallback for when it will not use the name.
-        dangerouslySetInnerHTML={{
-          __html: serializeJsonLd({
-            "@context": "https://schema.org",
-            "@type": "WebSite",
-            name: "Diyarbakır Etkinlik",
-            alternateName: ["Diyarbakır Etkinlikleri", new URL(getSiteUrl()).host],
-            url: `${getSiteUrl()}/`,
-            inLanguage: "tr-TR",
-          }),
-        }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(webSiteJsonLd(siteUrl)) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(organizationJsonLd(siteUrl)) }}
       />
       <EventListing
         params={params}

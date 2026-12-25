@@ -4,6 +4,7 @@ import { BottomNav, TopNav } from "@/components/AppNav";
 import HeaderSearch from "@/components/HeaderSearch";
 import { SearchIcon, UserIcon } from "@/components/icons";
 import { SEARCH_BOX_CLASS } from "@/components/search-box-class";
+import { INSTAGRAM_URL } from "@/lib/site-identity";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
@@ -104,6 +105,11 @@ export default async function PublicLayout({ children }: { children: React.React
           <Link href="/kategori/konser" className="hover:text-foreground">Diyarbakır konserleri</Link>
           <Link href="/kategori/tiyatro" className="hover:text-foreground">Diyarbakır tiyatro oyunları</Link>
           <Link href="/mekanlar" className="hover:text-foreground">Mekânlar</Link>
+          {/* The account the weekly posts go to. `me` says the profile is
+              this site's own, as the home page's structured data does. */}
+          <a href={INSTAGRAM_URL} target="_blank" rel="me noopener noreferrer" className="hover:text-foreground">
+            Instagram
+          </a>
         </nav>
       </footer>
       <Suspense fallback={null}>
