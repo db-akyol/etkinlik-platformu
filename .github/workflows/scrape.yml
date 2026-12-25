@@ -13,8 +13,13 @@ name: Scrape events
 
 on:
   schedule:
-    # 06:00 and 18:00 UTC daily.
-    - cron: "0 6,18 * * *"
+    # 06:23 and 18:23 UTC daily (09:23 and 21:23 in Türkiye). Not on the
+    # hour: GitHub starts scheduled runs late when many are due at once, most
+    # of all at the start of an hour, and drops some of them. At "0 6,18" the
+    # runs of December 2026 began three to eight hours late and on several
+    # days only one of the two ran. An odd minute lowers the odds; nothing
+    # here is a promise of the time.
+    - cron: "23 6,18 * * *"
   workflow_dispatch: {} # allow manual triggering from the Actions tab
 
 jobs:
