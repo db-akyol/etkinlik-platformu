@@ -12,7 +12,8 @@ sonu, ücretsiz etkinlikler, maç günü, özel günler), Dicle Üniversitesi'ni
 yerel bilgisayardan çekilmesi, ulaşılamayan kaynak bildirimi, mekân
 sayfalarının arama açıklamaları, arama etiketlerinin `<head>`'e alınması
 (Google canonical'ı hiç görmüyordu, aşağıya bakın), sitenin Instagram
-hesabına bağlanması ve tarama saatinin saat başından kaydırılması.
+hesabına bağlanması, tarama saatinin saat başından kaydırılması ve
+kaynağın listeden çıkardığı seansların raporlanması.
 
 ## Tasarım ("Uygulama gibi", 2026-09-27; `main`'de ve canlıda)
 
@@ -163,6 +164,27 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   `SCRAPE_TR_PROXY_URL` verilirse Türkiye'deki bir vekil sunucudan çıkabiliyor
   (`scripts/scrapers/lib/proxy-fetch.ts`); şu an tanımlı değil. Üniversite
   engeli kaldırırsa zamanlanmış görev silinebilir.
+- **Kaynağın listeden çıkardığı seanslar (2026-12-25).** Bir kaynak bir
+  oyunu başka güne aldığında ya da iptal ettiğinde yeni seansı listeler,
+  eskisini listeden düşürür; scraper yalnızca gördüğünü yazdığı için eski
+  seans sitede kalıyordu. 25 Aralık'ta Biletinial'dan gelen 59 yaklaşan
+  kaydın 8'i böyleydi (örn. "Pinokyo" 3 Ocak'tan 17 Ocak'a alınmış, ikisi
+  de listeleniyordu). Tarama artık her çalıştırmanın sonunda, hiçbir
+  kaynağın bu çalıştırmada yazmadığı yaklaşan kayıtları sayıp çalıştırmaya
+  uyarı olarak yazıyor ("No longer listed by their source", her satırda
+  kaydın kimliği ve kaynak adresi; `lib/withdrawn.ts`). **Yalnızca
+  rapor: hiçbir kayıt silinmiyor ya da gizlenmiyor**, çalıştırma da
+  başarısız sayılmıyor. Yalnızca listesinin tamamı okunan ve o
+  çalıştırmada hatasız yanıt veren kaynaklar değerlendirilir (Biletinial,
+  Biletix, Bubilet; `run-all.ts`'teki `hosts`); belediye (sayfası yalnızca
+  son kayıtları gösteriyor), TFF (satırlarını kendisi güncelliyor) ve Dicle
+  (başka yerden çekiliyor) değerlendirilmez. Bir kaynağın kayıtlarının
+  dörtte birinden (en az üç) fazlası birden eksikse etkinliklerden değil
+  yanıttan şüphelenilir ve hiçbiri raporlanmaz. İki kaynağın ortak sattığı
+  etkinlik tek satırdır; biri listelemeye devam ediyorsa eksik sayılmaz.
+  Bu kayıtları otomatik kaldırmak proje sahibinin kararı; karar verilirse
+  aynı liste kullanılabilir (silmek, `rejected` yapmaktan iyidir: reddedilen
+  satır kaynak aynı seansı yeniden listelese de geri gelmez).
 - **Ulaşılamayan kaynak bildirimi (2026-12).** Bir kaynağa ağ düzeyinde
   ulaşılamazsa çalıştırma başarısız sayılmıyor; art arda kaç kez olduğu
   sayılıyor ve kalıcı bir kesinti bir kez, sonra haftada bir bildiriliyor
@@ -455,7 +477,7 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
 npx supabase start   # yerel Supabase (Docker Desktop açık olmalı)
 npm run dev          # http://localhost:3000
 
-npm test             # 407 test, ağ ve DB gerektirmez, ~2 sn
+npm test             # 427 test, ağ ve DB gerektirmez, ~2 sn
 npm run typecheck
 npm run lint
 npm run scrape       # bütün scraper'ları çalıştırır (.env.local'deki DB'ye yazar)

@@ -14,7 +14,8 @@ overall project context.
 - `lib/resolve-refs.ts` — resolves venue/category *names* to ids, creating rows as needed.
 - `lib/normalize.ts` — `normalizeText`, `parseIstanbulLocalTime`, `stripDateTimeOffset`, `formatPriceTL`, `normalizeTitleForDedup`/`titlesMatchForDedup`, `istanbulCalendarDate`/`istanbulCalendarDayRangeUtc`/`sameDayCrossSourceMatch`. Read this before touching any date handling or the dedup fallback.
 - `lib/upsert-event.ts` — dedup + upsert into `events`, forcing `source_type: "scraped"` and `status: "approved"`. Matches exact `(title, start_at)` first, falls back to a normalized-title comparison among rows at the same `start_at`, then falls back again to a normalized-title comparison across the whole Istanbul calendar day for rows from a DIFFERENT source (catches two vendors reporting the same event at different clock times, e.g. doors vs. showtime) — read its header before touching dedup behavior.
-- `run-all.ts` — runs every active parser in sequence, prints a summary, exits non-zero on any error. A parser that throws outright doesn't stop the others.
+- `lib/withdrawn.ts` — finds the stored upcoming events that no source listed in this run: sessions a source moved to another day or cancelled, which stay on the site because the scraper only ever adds what it is shown. `upsert-event.ts` remembers the rows it writes for this. A report only; it changes nothing.
+- `run-all.ts` — runs every active parser in sequence, prints a summary, exits non-zero on any error. A parser that throws outright doesn't stop the others. After the parsers it reports the events no longer listed (above) as a warning on the run, for the sources that name their `hosts` and answered in full.
 
 ### Active parsers
 
@@ -35,7 +36,7 @@ overall project context.
 2. Actually open the target site in a browser and inspect its network traffic. All three active sources turned out to have a JSON endpoint or an embedded payload behind the rendered page — none of them needed HTML selector scraping.
 3. Write `<source-name>.ts` exporting `run(): Promise<ScrapeRunResult>`. Model it on `diyarbakir-belediye.ts` (simplest) or `biletinial.ts` (with detail-page enrichment).
 4. Parse times with `parseIstanbulLocalTime`, never a bare `new Date(...)` — see the "Time handling" section below.
-5. Import and add its `run` export to the `PARSERS` array in `run-all.ts`.
+5. Import and add its `run` export to the `PARSERS` array in `run-all.ts`. Give it `hosts` only if every run reads the source's whole listing and stores each row through `upsertScrapedEvent`: that is what lets an event it stops listing be reported as gone.
 6. Add unit tests for whatever pure extraction/mapping functions it has, and register the file in `scripts.test` in `package.json` (a test guards that you did).
 7. Run it standalone (`npx tsx scripts/scrapers/<source-name>.ts`) against a configured `.env.local` and check the resulting `events` rows before relying on the cron.
 

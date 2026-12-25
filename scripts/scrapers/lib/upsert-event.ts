@@ -96,8 +96,21 @@ import type { SupabaseAdminClient } from "./supabase-admin";
 export type UpsertScrapedEventInput = Omit<EventRow, "id" | "created_at" | "status">;
 
 export type UpsertScrapedEventResult =
-  | { action: "inserted" | "updated" }
+  | { action: "inserted" | "updated"; id: string }
   | { action: "error"; error: unknown };
+
+const written = new Set<string>();
+
+/**
+ * The ids of the event rows written so far in this process, by any source.
+ * Once every source has run, run-all.ts compares them with the stored
+ * events: an upcoming one that nothing wrote is one its source has stopped
+ * listing (see lib/withdrawn.ts). Kept here because every write of a scraped
+ * event comes through this file, whichever source it is for.
+ */
+export function writtenEventIds(): ReadonlySet<string> {
+  return written;
+}
 
 /**
  * Finds an existing row matching `title`/`start_at`, exact first, then
@@ -193,9 +206,19 @@ export async function upsertScrapedEvent(
       .update(updateFields)
       .eq("id", existing.id);
 
-    return updateError ? { action: "error", error: updateError } : { action: "updated" };
+    if (updateError) return { action: "error", error: updateError };
+    written.add(existing.id);
+    return { action: "updated", id: existing.id };
   }
 
-  const { error: insertError } = await supabase.from("events").insert(payload);
-  return insertError ? { action: "error", error: insertError } : { action: "inserted" };
+  const { data: inserted, error: insertError } = await supabase
+    .from("events")
+    .insert(payload)
+    .select("id")
+    .single();
+  if (insertError) return { action: "error", error: insertError };
+
+  const id = inserted.id as string;
+  written.add(id);
+  return { action: "inserted", id };
 }

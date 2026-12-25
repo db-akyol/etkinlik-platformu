@@ -31,8 +31,12 @@ import { run as runBiletix } from "./biletix";
 import { run as runBubilet } from "./bubilet";
 import { run as runDicleUniversitesi } from "./dicle-universitesi";
 import { run as runDiyarbakirBelediye } from "./diyarbakir-belediye";
+import { formatEventDateTime } from "../../lib/format-event";
 import { SourceUnreachableError } from "./lib/fetch-retry";
+import { getSupabaseAdmin, MissingSupabaseConfigError } from "./lib/supabase-admin";
 import type { ScrapeRunResult } from "./lib/types";
+import { writtenEventIds } from "./lib/upsert-event";
+import { findWithdrawn, type JudgedSource, type StoredEvent } from "./lib/withdrawn";
 
 type Parser = () => Promise<ScrapeRunResult>;
 
@@ -54,11 +58,24 @@ interface RegisteredParser {
    * biletix 32.
    */
   minExpected: number;
+  /**
+   * The hosts this source's events link to. Naming them lets its silence
+   * count: an upcoming event stored from one of these hosts that no source
+   * lists any more is reported after the run (lib/withdrawn.ts).
+   *
+   * Only for a source whose run reads its whole listing and stores every
+   * row through upsertScrapedEvent. Leave it out when the listing is cut
+   * short (the municipality's page shows its latest entries only), when the
+   * parser updates its rows itself (the match scraper), or when the source
+   * is read somewhere else (the university, from the project owner's
+   * machine).
+   */
+  hosts?: string[];
 }
 
 const PARSERS: RegisteredParser[] = [
-  { name: "biletinial.com", run: runBiletinial, minExpected: 10 },
-  { name: "biletix.com", run: runBiletix, minExpected: 5 },
+  { name: "biletinial.com", run: runBiletinial, minExpected: 10, hosts: ["biletinial.com"] },
+  { name: "biletix.com", run: runBiletix, minExpected: 5, hosts: ["biletix.com"] },
   // Zero, on purpose: this source genuinely has nothing upcoming much of
   // the time (verified 2026-09-15 — 20 events listed, all of them months
   // past). Its own log line says which of the two situations produced a
@@ -68,7 +85,7 @@ const PARSERS: RegisteredParser[] = [
   // bubilet.ts fetches (43 Konser, 15 Tiyatro, 1 Atölye, 0 Spor that day) —
   // set well below that so an ordinarily-quiet Spor/Atölye day doesn't trip
   // this, but a Cloudflare-bypass or page-structure break still does.
-  { name: "bubilet.com.tr", run: runBubilet, minExpected: 10 },
+  { name: "bubilet.com.tr", run: runBubilet, minExpected: 10, hosts: ["bubilet.com.tr"] },
   // Zero: between seasons, and in weeks where TFF hasn't dated the next
   // home match yet, nothing upcoming is a correct result.
   { name: "tff.org (Amedspor maçları)", run: runAmedsporTff, minExpected: 0 },
@@ -92,6 +109,86 @@ export function findSilentFailures(
         `${minExpected}. The source's page structure may have changed — check this ` +
         `parser against the live site.`,
     );
+}
+
+/**
+ * The sources whose silence about a stored event means something: those
+ * that name their hosts, answered, were not short of events and stored
+ * every one of them. A row a source failed to store was not written this
+ * run, and would look exactly like one the source no longer lists.
+ */
+export function judgedSources(
+  runs: {
+    name: string;
+    hosts?: string[];
+    minExpected: number;
+    /** False when the parser crashed or the source could not be reached. */
+    answered: boolean;
+    summary: ScrapeRunResult;
+  }[],
+): JudgedSource[] {
+  return runs
+    .filter(
+      ({ hosts, minExpected, answered, summary }) =>
+        answered &&
+        hosts !== undefined &&
+        hosts.length > 0 &&
+        summary.errors === 0 &&
+        summary.found > 0 &&
+        summary.found >= minExpected &&
+        summary.upserted > 0,
+    )
+    .map(({ name, hosts }) => ({ name, hosts: hosts! }));
+}
+
+/**
+ * Says which upcoming events no source lists any more: shows that were
+ * moved to another day or cancelled, and are still on the site for the old
+ * one. A report only, as warnings on the run: no row is changed here, and
+ * the run does not fail for it.
+ */
+async function reportWithdrawn(judged: JudgedSource[]): Promise<void> {
+  if (judged.length === 0) return;
+
+  let stored: StoredEvent[];
+  try {
+    const { data, error } = await getSupabaseAdmin()
+      .from("events")
+      .select("id, title, start_at, source_url")
+      .eq("source_type", "scraped")
+      .eq("status", "approved")
+      .gt("start_at", new Date().toISOString())
+      .returns<StoredEvent[]>();
+    if (error) throw error;
+    stored = data ?? [];
+  } catch (err) {
+    // A run without a database stored nothing, so there is nothing to compare.
+    if (!(err instanceof MissingSupabaseConfigError)) {
+      console.warn("Could not check for events that are no longer listed:", err);
+    }
+    return;
+  }
+
+  const { withdrawn, doubted } = findWithdrawn(stored, writtenEventIds(), judged);
+
+  if (withdrawn.length > 0) {
+    console.log("\n=== No longer listed by their source ===");
+    for (const { source, event } of withdrawn) {
+      console.log(
+        `  ${source}: "${event.title}", ${formatEventDateTime(event.start_at)} (${event.id}) ${event.source_url}`,
+      );
+    }
+    console.log(
+      `::warning::${withdrawn.length} upcoming event(s) are still on the site but no longer listed by ` +
+        `their source (moved or cancelled). See "No longer listed by their source" in the log.`,
+    );
+  }
+  for (const { source, missing, stored: of } of doubted) {
+    console.log(
+      `::warning::${source} did not list ${missing} of its ${of} stored upcoming events this run. ` +
+        `That is too many to believe, so none of them is reported as gone.`,
+    );
+  }
 }
 
 /**
@@ -151,11 +248,14 @@ async function main() {
 
   const results: { summary: ScrapeRunResult; minExpected: number }[] = [];
   const unreachable: string[] = [];
+  // The parsers that returned a summary of their own, for reportWithdrawn.
+  const answered = new Set<RegisteredParser>();
 
   for (const parser of PARSERS) {
     try {
       const summary = await parser.run();
       results.push({ summary, minExpected: parser.minExpected });
+      answered.add(parser);
     } catch (err) {
       // A parser throwing entirely (e.g. the target site is down, or the
       // page structure changed enough that waitForSelector times out) should
@@ -194,6 +294,19 @@ async function main() {
       `  ${s.source}: found=${s.found} upserted=${s.upserted} errors=${s.errors}`,
     );
   }
+
+  // One result per parser, in the order they ran.
+  await reportWithdrawn(
+    judgedSources(
+      PARSERS.map((parser, i) => ({
+        name: parser.name,
+        hosts: parser.hosts,
+        minExpected: parser.minExpected,
+        answered: answered.has(parser),
+        summary: results[i].summary,
+      })),
+    ),
+  );
 
   const totalErrors = results.reduce((sum, r) => sum + r.summary.errors, 0);
   const silentFailures = findSilentFailures(results);

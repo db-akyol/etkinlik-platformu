@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { upsertScrapedEvent, type UpsertScrapedEventInput } from "./upsert-event";
+import { upsertScrapedEvent, writtenEventIds, type UpsertScrapedEventInput } from "./upsert-event";
 import type { SupabaseAdminClient } from "./supabase-admin";
 
 interface RecordedCall {
@@ -52,6 +52,8 @@ function fakeSupabase(opts: {
   sameDayRows?: { id: string; title: string; start_at: string; source_url: string | null }[];
   sameDayError?: unknown;
   insertError?: unknown;
+  /** The id the database gives a new row. */
+  insertedId?: string;
   updateError?: unknown;
 } = {}) {
   const calls: RecordedCall[] = [];
@@ -93,7 +95,18 @@ function fakeSupabase(opts: {
     },
     insert(payload: Record<string, unknown>) {
       calls.push({ table, op: "insert", filters: {}, payload });
-      return Promise.resolve({ error: opts.insertError ?? null });
+      // `.insert(...).select("id").single()`: the new row's id, handed back.
+      return {
+        select(columns: string) {
+          assert.equal(columns, "id");
+          return {
+            single: async () =>
+              opts.insertError
+                ? { data: null, error: opts.insertError }
+                : { data: { id: opts.insertedId ?? "inserted-uuid" }, error: null },
+          };
+        },
+      };
     },
     update(payload: Record<string, unknown>) {
       const call: RecordedCall = { table, op: "update", filters: {}, payload };
@@ -130,7 +143,7 @@ describe("upsertScrapedEvent — inserting a new event", () => {
     const { client, calls } = fakeSupabase({ existing: null });
     const result = await upsertScrapedEvent(client, INPUT);
 
-    assert.deepEqual(result, { action: "inserted" });
+    assert.deepEqual(result, { action: "inserted", id: "inserted-uuid" });
     assert.equal(calls.filter((c) => c.op === "insert").length, 1);
     assert.equal(calls.filter((c) => c.op === "update").length, 0);
   });
@@ -197,7 +210,7 @@ describe("upsertScrapedEvent — fuzzy fallback (worded differently across sourc
     });
     const result = await upsertScrapedEvent(client, { ...INPUT, title: "Büyük Afrika Sirki Oyunu" });
 
-    assert.deepEqual(result, { action: "updated" });
+    assert.deepEqual(result, { action: "updated", id: "existing-uuid" });
     const update = calls.find((c) => c.op === "update")!;
     assert.deepEqual(update.filters, { id: "existing-uuid" });
   });
@@ -230,7 +243,7 @@ describe("upsertScrapedEvent — fuzzy fallback (worded differently across sourc
     });
     const result = await upsertScrapedEvent(client, INPUT);
 
-    assert.deepEqual(result, { action: "inserted" });
+    assert.deepEqual(result, { action: "inserted", id: "inserted-uuid" });
     assert.equal(calls.filter((c) => c.op === "insert").length, 1);
   });
 
@@ -269,7 +282,7 @@ describe("upsertScrapedEvent — cross-source fallback (same day, different cloc
       source_url: "https://www.bubilet.com.tr/diyarbakir/etkinlik/dedubluman-konseri",
     });
 
-    assert.deepEqual(result, { action: "updated" });
+    assert.deepEqual(result, { action: "updated", id: "existing-uuid" });
     const update = calls.find((c) => c.op === "update")!;
     assert.deepEqual(update.filters, { id: "existing-uuid" });
   });
@@ -297,7 +310,7 @@ describe("upsertScrapedEvent — cross-source fallback (same day, different cloc
       source_url: "https://biletinial.com/tr-tr/tiyatro/alice",
     });
 
-    assert.deepEqual(result, { action: "inserted" });
+    assert.deepEqual(result, { action: "inserted", id: "inserted-uuid" });
   });
 
   test("queries the Istanbul calendar day, not a raw UTC date", async () => {
@@ -326,7 +339,7 @@ describe("upsertScrapedEvent — updating an existing event", () => {
     const { client, calls } = fakeSupabase({ existing: { id: "event-uuid" } });
     const result = await upsertScrapedEvent(client, INPUT);
 
-    assert.deepEqual(result, { action: "updated" });
+    assert.deepEqual(result, { action: "updated", id: "event-uuid" });
     assert.equal(calls.filter((c) => c.op === "insert").length, 0);
 
     const update = calls.find((c) => c.op === "update")!;
@@ -388,5 +401,37 @@ describe("upsertScrapedEvent — error handling", () => {
     const result = await upsertScrapedEvent(client, INPUT);
 
     assert.equal(result.action, "error");
+  });
+});
+
+describe("upsertScrapedEvent — which rows a run wrote", () => {
+  // run-all.ts compares these with the stored events to find the ones no
+  // source lists any more.
+  test("remembers a row it inserted, by the id the database gave it", async () => {
+    const { client } = fakeSupabase({ existing: null, insertedId: "brand-new-uuid" });
+    const result = await upsertScrapedEvent(client, INPUT);
+
+    assert.deepEqual(result, { action: "inserted", id: "brand-new-uuid" });
+    assert.ok(writtenEventIds().has("brand-new-uuid"));
+  });
+
+  test("remembers a row it updated, whichever lookup found it", async () => {
+    const exact = fakeSupabase({ existing: { id: "exact-uuid" } });
+    await upsertScrapedEvent(exact.client, INPUT);
+    const fuzzy = fakeSupabase({ existing: null, sameTimeRows: [{ id: "fuzzy-uuid", title: "Jül Sezar Oyunu" }] });
+    await upsertScrapedEvent(fuzzy.client, INPUT);
+
+    assert.ok(writtenEventIds().has("exact-uuid"));
+    assert.ok(writtenEventIds().has("fuzzy-uuid"));
+  });
+
+  test("does not remember a row whose write failed", async () => {
+    const failedUpdate = fakeSupabase({ existing: { id: "failed-update-uuid" }, updateError: { message: "boom" } });
+    const failedInsert = fakeSupabase({ existing: null, insertedId: "failed-insert-uuid", insertError: { message: "boom" } });
+
+    assert.equal((await upsertScrapedEvent(failedUpdate.client, INPUT)).action, "error");
+    assert.equal((await upsertScrapedEvent(failedInsert.client, INPUT)).action, "error");
+    assert.ok(!writtenEventIds().has("failed-update-uuid"));
+    assert.ok(!writtenEventIds().has("failed-insert-uuid"));
   });
 });

@@ -12,6 +12,7 @@ import test, { describe } from "node:test";
 
 import {
   findSilentFailures,
+  judgedSources,
   trackUnreachable,
   UNREACHABLE_REMINDER_EVERY_RUNS,
   UNREACHABLE_RUNS_BEFORE_FAILURE,
@@ -131,5 +132,54 @@ describe("trackUnreachable", () => {
 
   test("drops sources that are no longer registered", () => {
     assert.deepEqual(trackUnreachable({ "eski kaynak": 3 }, [], ["biletix"]).counts, {});
+  });
+});
+
+describe("judgedSources", () => {
+  // Which sources' silence about a stored event means the event is gone:
+  // see lib/withdrawn.ts.
+  const ran = (over: Partial<Parameters<typeof judgedSources>[0][number]> = {}) => ({
+    name: "biletinial.com",
+    hosts: ["biletinial.com"],
+    minExpected: 10,
+    answered: true,
+    summary: summary("biletinial.com (Diyarbakır)", 80),
+    ...over,
+  });
+
+  test("judges a source that answered in full", () => {
+    assert.deepEqual(judgedSources([ran()]), [{ name: "biletinial.com", hosts: ["biletinial.com"] }]);
+  });
+
+  test("does not judge a source that crashed or could not be reached", () => {
+    assert.deepEqual(judgedSources([ran({ answered: false })]), []);
+  });
+
+  test("does not judge a source that failed to store some of its events", () => {
+    // Those rows were not written, and would look as if they were gone.
+    assert.deepEqual(judgedSources([ran({ summary: { ...summary("biletinial", 80), upserted: 78, errors: 2 } })]), []);
+  });
+
+  test("does not judge a source that came back empty or short", () => {
+    assert.deepEqual(judgedSources([ran({ summary: summary("biletinial", 4) })]), []);
+    assert.deepEqual(judgedSources([ran({ minExpected: 0, summary: summary("belediye", 0) })]), []);
+  });
+
+  test("does not judge a source that stored nothing, as a run without a database does", () => {
+    assert.deepEqual(judgedSources([ran({ summary: { ...summary("biletinial", 80), upserted: 0 } })]), []);
+  });
+
+  test("does not judge a source that names no hosts", () => {
+    // One whose listing is cut short, or that writes its rows itself.
+    assert.deepEqual(judgedSources([ran({ hosts: undefined }), ran({ hosts: [] })]), []);
+  });
+
+  test("keeps the sources it judges in the order they ran", () => {
+    const judged = judgedSources([
+      ran(),
+      ran({ name: "Dicle Üniversitesi", hosts: undefined, minExpected: 0, answered: false }),
+      ran({ name: "biletix.com", hosts: ["biletix.com"], minExpected: 5, summary: summary("biletix", 12) }),
+    ]);
+    assert.deepEqual(judged.map((source) => source.name), ["biletinial.com", "biletix.com"]);
   });
 });

@@ -1,0 +1,138 @@
+/**
+ * Tests for the check that finds stored events their source has stopped
+ * listing.
+ *
+ * The situation behind it, found on the live site on 25 December 2026: a
+ * theatre moved "Pinokyo" from 3 to 17 January and replaced "Palyaço Bar"
+ * on 2 January with another play. The scraper stored the new sessions and
+ * kept the old ones, so the site listed both, and eight of the 59 upcoming
+ * events from that source were ones nobody could attend.
+ */
+import assert from "node:assert/strict";
+import test, { describe } from "node:test";
+
+import { findWithdrawn, type StoredEvent } from "./withdrawn";
+
+const NOW = new Date("2026-12-25T19:00:00.000Z");
+const BILETINIAL = { name: "biletinial.com", hosts: ["biletinial.com"] };
+const BILETIX = { name: "biletix.com", hosts: ["biletix.com"] };
+
+let nextId = 0;
+const stored = (title: string, start_at: string, source_url: string | null): StoredEvent => ({
+  id: `event-${++nextId}`,
+  title,
+  start_at,
+  source_url,
+});
+
+/** `count` upcoming events of one source, a day apart. */
+const many = (count: number, url: string) =>
+  Array.from({ length: count }, (_, i) =>
+    stored(`Etkinlik ${i + 1}`, new Date(NOW.getTime() + (i + 1) * 86_400_000).toISOString(), `${url}/${i + 1}`),
+  );
+
+const idsOf = (events: StoredEvent[]) => new Set(events.map((event) => event.id));
+
+describe("findWithdrawn", () => {
+  test("reports an upcoming event that no source wrote this run", () => {
+    const listed = many(9, "https://biletinial.com/tr-tr/tiyatro");
+    const moved = stored("Pinokyo", "2027-01-03T10:00:00.000Z", "https://biletinial.com/tr-tr/tiyatro/pinokyo");
+
+    const report = findWithdrawn([...listed, moved], idsOf(listed), [BILETINIAL], NOW);
+
+    assert.deepEqual(report.withdrawn, [{ source: "biletinial.com", event: moved }]);
+    assert.deepEqual(report.doubted, []);
+  });
+
+  test("says nothing while every stored event is still listed", () => {
+    const listed = many(9, "https://biletinial.com/tr-tr/tiyatro");
+    assert.deepEqual(findWithdrawn(listed, idsOf(listed), [BILETINIAL], NOW), { withdrawn: [], doubted: [] });
+  });
+
+  test("counts an event as listed when another source wrote it", () => {
+    // Two sources selling the same show share one row, which keeps the link
+    // of whichever stored it first. The other one listing it is enough.
+    const listed = many(9, "https://biletinial.com/tr-tr/tiyatro");
+    const shared = stored("Azize Show", "2027-01-09T17:30:00.000Z", "https://biletinial.com/tr-tr/tiyatro/azize-show");
+
+    const report = findWithdrawn([...listed, shared], idsOf([...listed, shared]), [BILETINIAL, BILETIX], NOW);
+
+    assert.deepEqual(report.withdrawn, []);
+  });
+
+  test("leaves alone the events of a source that was not read in full", () => {
+    // Unreachable, crashed, or short of events: its silence proves nothing.
+    const fromBiletix = many(5, "https://www.biletix.com/etkinlik");
+
+    const report = findWithdrawn(fromBiletix, new Set(), [BILETINIAL], NOW);
+
+    assert.deepEqual(report, { withdrawn: [], doubted: [] });
+  });
+
+  test("ignores an event that has already begun", () => {
+    // Sources drop a session from their listing once it starts.
+    const listed = many(9, "https://biletinial.com/tr-tr/tiyatro");
+    const begun = stored("Matine", "2026-12-25T12:00:00.000Z", "https://biletinial.com/tr-tr/tiyatro/matine");
+
+    assert.deepEqual(findWithdrawn([...listed, begun], idsOf(listed), [BILETINIAL], NOW).withdrawn, []);
+  });
+
+  test("knows a source by its host and that host's subdomains, and by nothing else", () => {
+    const listed = many(9, "https://www.biletix.com/etkinlik");
+    const gone = stored("Kirli Sepeti", "2027-03-19T17:00:00.000Z", "https://www.biletix.com/etkinlik/X1/TURKIYE/tr");
+    const lookalike = stored("Sahte", "2027-03-19T17:00:00.000Z", "https://notbiletix.com/etkinlik/X2");
+    const unlinked = stored("Bağlantısız", "2027-03-19T17:00:00.000Z", null);
+    const garbled = stored("Bozuk", "2027-03-19T17:00:00.000Z", "biletix.com/etkinlik/X3");
+
+    const report = findWithdrawn([...listed, gone, lookalike, unlinked, garbled], idsOf(listed), [BILETIX], NOW);
+
+    assert.deepEqual(report.withdrawn, [{ source: "biletix.com", event: gone }]);
+  });
+
+  test("lists what it found in the order the events take place", () => {
+    const listed = many(20, "https://biletinial.com/tr-tr/tiyatro");
+    const later = stored("Küçük Prens", "2027-02-21T11:00:00.000Z", "https://biletinial.com/tr-tr/tiyatro/kucuk-prens");
+    const sooner = stored("Palyaço Bar", "2027-01-02T12:00:00.000Z", "https://biletinial.com/tr-tr/tiyatro/palyaco-bar");
+
+    const report = findWithdrawn([later, ...listed, sooner], idsOf(listed), [BILETINIAL], NOW);
+
+    assert.deepEqual(
+      report.withdrawn.map(({ event }) => event.title),
+      ["Palyaço Bar", "Küçük Prens"],
+    );
+  });
+
+  test("doubts the listing, not the events, when too many are missing at once", () => {
+    // A source that drops a third of its events between two runs has more
+    // likely answered with half a page than cancelled them all.
+    const all = many(30, "https://biletinial.com/tr-tr/tiyatro");
+    const listed = all.slice(0, 20);
+
+    const report = findWithdrawn(all, idsOf(listed), [BILETINIAL], NOW);
+
+    assert.deepEqual(report.withdrawn, []);
+    assert.deepEqual(report.doubted, [{ source: "biletinial.com", missing: 10, stored: 30 }]);
+  });
+
+  test("believes up to a quarter missing, and always up to three", () => {
+    const all = many(32, "https://biletinial.com/tr-tr/tiyatro");
+    assert.equal(findWithdrawn(all, idsOf(all.slice(8)), [BILETINIAL], NOW).withdrawn.length, 8);
+    assert.equal(findWithdrawn(all, idsOf(all.slice(9)), [BILETINIAL], NOW).withdrawn.length, 0);
+
+    const few = many(6, "https://www.biletix.com/etkinlik");
+    assert.equal(findWithdrawn(few, idsOf(few.slice(3)), [BILETIX], NOW).withdrawn.length, 3);
+    assert.equal(findWithdrawn(few, idsOf(few.slice(4)), [BILETIX], NOW).doubted.length, 1);
+  });
+
+  test("judges each source by its own events", () => {
+    const fromBiletinial = many(12, "https://biletinial.com/tr-tr/tiyatro");
+    const fromBiletix = many(8, "https://www.biletix.com/etkinlik");
+    // Biletinial lost one; Biletix answered with almost nothing.
+    const written = idsOf([...fromBiletinial.slice(1), fromBiletix[0]]);
+
+    const report = findWithdrawn([...fromBiletinial, ...fromBiletix], written, [BILETINIAL, BILETIX], NOW);
+
+    assert.deepEqual(report.withdrawn, [{ source: "biletinial.com", event: fromBiletinial[0] }]);
+    assert.deepEqual(report.doubted, [{ source: "biletix.com", missing: 7, stored: 8 }]);
+  });
+});
