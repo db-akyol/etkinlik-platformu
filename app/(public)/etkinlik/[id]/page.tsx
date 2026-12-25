@@ -7,6 +7,7 @@ import MatchPoster, { matchSides } from "@/components/MatchPoster";
 import PosterImage from "@/components/PosterImage";
 import { ChevronLeftIcon, ExternalIcon } from "@/components/icons";
 import { getUpcomingFloor, isFreePrice } from "@/lib/event-filters";
+import { isEventId } from "@/lib/event-id";
 import { eventJsonLd, eventMetaDescription, eventPageTitle, isPastEvent, serializeJsonLd } from "@/lib/event-seo";
 import {
   formatDayLong,
@@ -36,6 +37,11 @@ type PageParams = { id: string };
 
 /** The event, from the cache (lib/public-data.ts). */
 async function getApprovedEvent(id: string) {
+  // An address whose id is not shaped like one names no event, and asking
+  // the database anyway comes back as an error: the page then offered to
+  // "try again" for a link that no retry can mend. It is simply not found.
+  if (!isEventId(id)) return { event: null, error: null };
+
   const { data, error } = await settle(getCachedApprovedEvent(id));
   if (error) console.error(`[etkinlik/${id}] event lookup failed:`, error);
   return { event: data, error };
