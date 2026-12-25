@@ -146,26 +146,32 @@ export function sessionDates(item: BubiletRawEvent): string[] {
   return instants;
 }
 
-export function itemToEvent(item: BubiletRawEvent): ScrapedEventInput | null {
-  if (!item.title || !item.date_iso) return null;
+/**
+ * One event for each session of `item`: the same show, on each of its dates
+ * (see `sessionDates`). bubilet's dates carry an explicit UTC offset
+ * ("2026-09-18T18:00:00+00:00"), so unlike biletinial's they need no
+ * Turkey-local assumption.
+ */
+export function itemToEvents(item: BubiletRawEvent): ScrapedEventInput[] {
+  if (!item.title) return [];
 
-  // bubilet's `dates[0]` already carries an explicit UTC offset
-  // ("2026-09-18T18:00:00+00:00") — unlike biletinial's, it needs no
-  // Turkey-local assumption, just a normal ISO parse.
-  const startAt = new Date(item.date_iso);
-  if (Number.isNaN(startAt.getTime())) return null;
+  const title = normalizeText(item.title);
+  const description =
+    item.performers.length > 0 ? normalizeText(`Sanatçılar: ${item.performers.join(", ")}`) : null;
+  const venueName = item.venue ? normalizeText(item.venue) : null;
+  const price = resolvePrice(item);
 
-  return {
-    title: normalizeText(item.title),
-    description: item.performers.length > 0 ? normalizeText(`Sanatçılar: ${item.performers.join(", ")}`) : null,
-    start_at: startAt.toISOString(),
+  return sessionDates(item).map((startAt) => ({
+    title,
+    description,
+    start_at: startAt,
     end_at: null, // bubilet's list endpoint gives no end time
-    venue_name: item.venue ? normalizeText(item.venue) : null,
+    venue_name: venueName,
     category_name: item.category_name,
-    price: resolvePrice(item),
+    price,
     source_url: item.url,
     image_url: item.image_url,
-  };
+  }));
 }
 
 export async function run(): Promise<ScrapeRunResult> {
@@ -174,23 +180,22 @@ export async function run(): Promise<ScrapeRunResult> {
   const rawItems = await fetchViaPython();
   console.log(`[${SOURCE_NAME}] received ${rawItems.length} raw item(s).`);
 
-  // Only the first date of each event is stored so far. Say which events
-  // list more, so that what the list holds can be checked against the
-  // source's own pages before the rest is stored too.
+  // Say which events list more than one date, and how many of those dates
+  // are taken for sessions here, so that a run's log can be held against
+  // the source's own pages.
   const withMoreDates = rawItems.filter((item) => (item.dates?.length ?? 0) > 1);
   console.log(`[${SOURCE_NAME}] ${withMoreDates.length} event(s) list more than one date.`);
   for (const item of withMoreDates) {
     console.log(
       `[${SOURCE_NAME}]   "${item.title}": ${item.dates?.join(", ")} ` +
-        `(venue cities: ${(item.venue_city_ids ?? []).join(", ") || "none given"}) ${item.url}`,
+        `(venue cities: ${(item.venue_city_ids ?? []).join(", ") || "none given"}; ` +
+        `${sessionDates(item).length} taken) ${item.url}`,
     );
   }
 
   const now = Date.now();
-  const items = rawItems
-    .map(itemToEvent)
-    .filter((e): e is ScrapedEventInput => e !== null && new Date(e.start_at).getTime() >= now);
-  console.log(`[${SOURCE_NAME}] ${items.length} upcoming event(s) after filtering.`);
+  const items = rawItems.flatMap(itemToEvents).filter((e) => new Date(e.start_at).getTime() >= now);
+  console.log(`[${SOURCE_NAME}] ${items.length} upcoming session(s) after filtering.`);
 
   let supabase;
   let cityId: string;

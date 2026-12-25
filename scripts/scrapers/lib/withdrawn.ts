@@ -14,11 +14,13 @@
  * one row, which carries the link of whichever stored it first, and the
  * other one still listing it is enough.
  *
- * How much a source's silence says depends on how its scraper reads it.
- * Where every session is read, a session that was not written is gone.
- * Where one date is read for each event, it may only be hidden behind an
- * earlier date of the same event, so nothing is said until the event's
- * page has left the listing altogether.
+ * How much a source's silence says depends on how its scraper reads it,
+ * and there are two things a run can fail to see. A session of an event
+ * whose page was listed: that one is gone only where every session of an
+ * event is read; where one date is read for each event, it may just be
+ * hidden behind an earlier date. And an event whose page was not listed at
+ * all: that one is gone only where a run is sure to have seen the whole
+ * listing.
  */
 
 /** A stored event, as far as this check needs to know it. */
@@ -35,11 +37,17 @@ export interface JudgedSource {
   /** The hosts its events link to; a subdomain of one counts as that host. */
   hosts: string[];
   /**
-   * True when a run reads every session the source lists; false when it
-   * reads one date for each event, so that only an event whose page is gone
-   * from the listing can be called withdrawn.
+   * True when a run reads every session of the events it is shown; false
+   * when it reads one date for each, so that a session which was not
+   * written says nothing while its event's page is still listed.
    */
   everySession: boolean;
+  /**
+   * True when a run that went well has seen every event the source lists;
+   * false when part of the listing can go missing unnoticed, so that an
+   * event whose page was not listed says nothing.
+   */
+  wholeListing: boolean;
 }
 
 /** What the sources showed in this run (kept by upsert-event.ts). */
@@ -100,10 +108,11 @@ export function findWithdrawn(
       const host = hostOf(event.source_url);
       return host !== null && source.hosts.some((sourceHost) => isOn(host, sourceHost));
     });
-    const missing = own.filter(
-      (event) =>
-        !seen.eventIds.has(event.id) && (source.everySession || !seen.sourceUrls.has(event.source_url ?? "")),
-    );
+    const missing = own.filter((event) => {
+      if (seen.eventIds.has(event.id)) return false;
+      const pageListed = seen.sourceUrls.has(event.source_url ?? "");
+      return pageListed ? source.everySession : source.wholeListing;
+    });
 
     if (missing.length > believableMissing(own.length)) {
       report.doubted.push({ source: source.name, missing: missing.length, stored: own.length });

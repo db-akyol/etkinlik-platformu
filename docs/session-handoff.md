@@ -205,14 +205,27 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
     her seansı ayrı listeler: yazılmayan seans eksik sayılır.
     **Biletix**'te her etkinliğin tek tarihi saklanır: yalnızca sayfası
     listeden tamamen çıkmış etkinlik eksik sayılır (başka güne alınan
-    yakalanmaz).
-  - **Bubilet değerlendirilmez**: `bubilet_fetch.py` çekemediği kategoriyi
+    yakalanmaz). **Bubilet** bunun tersi: gösterdiği her etkinliğin bütün
+    tarihleri okunur, bu yüzden sayfası hâlâ listelenen bir etkinliğin
+    yazılmayan seansı eksik sayılır (başka güne alınan yakalanır); sayfası
+    hiç listelenmeyen etkinlik sayılmaz. Bu iki ayrım `run-all.ts`'te
+    `everySession` ve `wholeListing` ile yazılı.
+  - **Bubilet'te eksik kalan:** `bubilet_fetch.py` çekemediği kategoriyi
     hata vermeden atlıyor, yani eksiksiz görünen bir çalıştırma listenin
-    bir kısmını kaçırmış olabilir; ayrıca her etkinliğin yalnızca ilk
-    tarihini (`dates[0]`) saklıyor. İlk sürüm Bubilet'i de değerlendirip üç
-    kayıt raporlamıştı; bunlar güvenilir değildi, kural daraltıldı. Bubilet
-    için yapılacak iş: atlanan kategoriyi bildirmek ve bütün tarihleri
-    okumak (o zaman sitede sonraki seanslar da görünür).
+    bir kısmını kaçırmış olabilir. Bu yüzden Bubilet'in listesinden
+    tamamen çıkan (iptal edilen) etkinlik yakalanmıyor; yakalanması için
+    betiğin atladığı kategoriyi bildirmesi gerekir. Önceden her etkinliğin
+    yalnızca ilk tarihi (`dates[0]`) saklanıyordu; 25 Aralık'ta üç kaydın
+    başka güne alındığı Bubilet'in kendi sayfalarından doğrulandı ("Jurnal"
+    19 Şubat → 10 Ocak; "Karlar Ülkesi Gizemli Orman" ve "Fehim Paşa
+    Konağı" 21 Şubat → 20 Şubat), yeni gün eskisinin yanına yazılmıştı.
+    Artık her tarih ayrı seans olarak saklanıyor (`sessionDates`,
+    `bubilet.ts`); o günkü kayıtta birden çok tarihi olan tek etkinlik
+    "Çocuk Sirki" idi (27 Aralık 11:30, 13:30, 15:30) ve Bubilet'in
+    sayfasındaki seanslarla birebir tutuyordu. Mekânlarından biri başka
+    ildeyse yalnızca ilk tarih alınır (hangi tarihin hangi mekâna ait
+    olduğu veride yok). Her çalıştırma birden çok tarihi olan etkinlikleri
+    kaydına yazar.
   - Belediye (sayfası yalnızca son kayıtları gösteriyor), TFF (satırlarını
     kendisi güncelliyor) ve Dicle (başka yerden çekiliyor) da
     değerlendirilmez.
@@ -516,7 +529,7 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
 npx supabase start   # yerel Supabase (Docker Desktop açık olmalı)
 npm run dev          # http://localhost:3000
 
-npm test             # 454 test, ağ ve DB gerektirmez, ~2 sn
+npm test             # 463 test, ağ ve DB gerektirmez, ~2 sn
 npm run typecheck
 npm run lint
 npm run scrape       # bütün scraper'ları çalıştırır (.env.local'deki DB'ye yazar)
@@ -582,14 +595,11 @@ sürece admin olmazlar.
    siteleri). Kod tarafında başlık/açıklama işi büyük ölçüde bitti.
 6. Instagram'da otomatik paylaşım (Business hesap + Facebook sayfası + API
    anahtarı gerekir); şimdilik gönderiler elle paylaşılıyor.
-7. Bubilet'i "listeden çıkan seans" kuralına katmak: `bubilet_fetch.py`
-   atladığı kategoriyi bildirmeli ve her etkinliğin bütün tarihlerini
-   okumalı (yukarıda "Bubilet değerlendirilmez"). 25 Aralık'taki ilk raporda
-   eksik görünen üç Bubilet kaydı Bubilet'in kendi sayfalarından
-   doğrulandı: üçü de başka güne alınmış ("Jurnal" 19 Şubat → 10 Ocak;
-   "Karlar Ülkesi Gizemli Orman" ve "Fehim Paşa Konağı" 21 Şubat → 20
-   Şubat). Yeni tarihler sitede var, eski tarihli satırlar da duruyor
-   (kartta "2 seans" görünüyor).
+7. Bubilet'in listesinden tamamen çıkan etkinlikleri de yakalamak:
+   `bubilet_fetch.py` atladığı kategoriyi bildirmeli (ya da çalıştırmayı
+   durdurmalı); o zaman `run-all.ts`'te `wholeListing: true` yapılabilir
+   (yukarıda "Bubilet'te eksik kalan"). Başka güne alınan seanslar
+   25 Aralık'tan beri yakalanıyor.
 8. Yeni tarama saatinin (06:23 ve 18:23 UTC, 25 Aralık akşamı devreye
    girdi) gecikmeyi azaltıp azaltmadığına bakmak; gecikme sürerse iş akışını
    dışarıdan tetiklemek gerekir.

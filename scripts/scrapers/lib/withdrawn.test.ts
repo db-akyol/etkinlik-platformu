@@ -21,9 +21,12 @@ import {
 
 const NOW = new Date("2026-12-25T19:00:00.000Z");
 // Biletinial's listing has an entry for every session; Biletix's scraper
-// stores one date for each event.
-const BILETINIAL = { name: "biletinial.com", hosts: ["biletinial.com"], everySession: true };
-const BILETIX = { name: "biletix.com", hosts: ["biletix.com"], everySession: false };
+// stores one date for each event. Bubilet's stores every date of the events
+// it is shown, but a category that fails to load is skipped without a word,
+// so its listing may be cut short.
+const BILETINIAL = { name: "biletinial.com", hosts: ["biletinial.com"], everySession: true, wholeListing: true };
+const BILETIX = { name: "biletix.com", hosts: ["biletix.com"], everySession: false, wholeListing: true };
+const BUBILET = { name: "bubilet.com.tr", hosts: ["bubilet.com.tr"], everySession: true, wholeListing: false };
 
 let nextId = 0;
 const stored = (title: string, start_at: string, source_url: string | null): StoredEvent => ({
@@ -128,6 +131,27 @@ describe("findWithdrawn", () => {
     const report = findWithdrawn([...listed, cancelled], wrote(listed), [BILETIX], NOW);
 
     assert.deepEqual(report.withdrawn, [{ source: "biletix.com", event: cancelled }]);
+  });
+
+  test("where the listing may be cut short, a session gone from an event that was listed is reported", () => {
+    // Found on the live site: bubilet moved "Jurnal" from 19 February to 10
+    // January. Its page was listed, for the new day only.
+    const listed = many(9, "https://www.bubilet.com.tr/diyarbakir/etkinlik");
+    const moved = stored("Jurnal", "2027-02-19T17:30:00.000Z", "https://www.bubilet.com.tr/diyarbakir/etkinlik/jurnal");
+
+    const report = findWithdrawn([...listed, moved], wrote(listed, [moved.source_url!]), [BUBILET], NOW);
+
+    assert.deepEqual(report.withdrawn, [{ source: "bubilet.com.tr", event: moved }]);
+  });
+
+  test("where the listing may be cut short, an event that was not listed at all is left alone", () => {
+    // Its category may be the one that failed to load.
+    const listed = many(9, "https://www.bubilet.com.tr/diyarbakir/etkinlik");
+    const unseen = stored("Xece Konseri", "2027-02-19T17:30:00.000Z", "https://www.bubilet.com.tr/diyarbakir/etkinlik/xece");
+
+    const report = findWithdrawn([...listed, unseen], wrote(listed), [BUBILET], NOW);
+
+    assert.deepEqual(report, { withdrawn: [], doubted: [] });
   });
 
   test("lists what it found in the order the events take place", () => {

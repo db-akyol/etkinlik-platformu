@@ -142,7 +142,7 @@ describe("judgedSources", () => {
   // see lib/withdrawn.ts.
   const ran = (over: Partial<Parameters<typeof judgedSources>[0][number]> = {}) => ({
     name: "biletinial.com",
-    judged: { hosts: ["biletinial.com"], everySession: true },
+    judged: { hosts: ["biletinial.com"], everySession: true, wholeListing: true },
     minExpected: 10,
     answered: true,
     summary: summary("biletinial.com (Diyarbakır)", 80),
@@ -151,7 +151,7 @@ describe("judgedSources", () => {
 
   test("judges a source that answered in full", () => {
     assert.deepEqual(judgedSources([ran()]), [
-      { name: "biletinial.com", hosts: ["biletinial.com"], everySession: true },
+      { name: "biletinial.com", hosts: ["biletinial.com"], everySession: true, wholeListing: true },
     ]);
   });
 
@@ -176,16 +176,38 @@ describe("judgedSources", () => {
   test("does not judge a source that is not registered to be judged", () => {
     // One whose listing is cut short, or that writes its rows itself.
     assert.deepEqual(
-      judgedSources([ran({ judged: undefined }), ran({ judged: { hosts: [], everySession: true } })]),
+      judgedSources([
+        ran({ judged: undefined }),
+        ran({ judged: { hosts: [], everySession: true, wholeListing: true } }),
+      ]),
       [],
     );
   });
 
-  test("passes on whether every session of the source is read", () => {
-    const [biletix] = judgedSources([
-      ran({ name: "biletix.com", judged: { hosts: ["biletix.com"], everySession: false }, minExpected: 5 }),
+  test("passes on how much of the source a run reads", () => {
+    const [biletix, bubilet] = judgedSources([
+      ran({
+        name: "biletix.com",
+        judged: { hosts: ["biletix.com"], everySession: false, wholeListing: true },
+        minExpected: 5,
+      }),
+      ran({
+        name: "bubilet.com.tr",
+        judged: { hosts: ["bubilet.com.tr"], everySession: true, wholeListing: false },
+      }),
     ]);
-    assert.deepEqual(biletix, { name: "biletix.com", hosts: ["biletix.com"], everySession: false });
+    assert.deepEqual(biletix, {
+      name: "biletix.com",
+      hosts: ["biletix.com"],
+      everySession: false,
+      wholeListing: true,
+    });
+    assert.deepEqual(bubilet, {
+      name: "bubilet.com.tr",
+      hosts: ["bubilet.com.tr"],
+      everySession: true,
+      wholeListing: false,
+    });
   });
 
   test("keeps the sources it judges in the order they ran", () => {
@@ -194,7 +216,7 @@ describe("judgedSources", () => {
       ran({ name: "Dicle Üniversitesi", judged: undefined, minExpected: 0, answered: false }),
       ran({
         name: "biletix.com",
-        judged: { hosts: ["biletix.com"], everySession: false },
+        judged: { hosts: ["biletix.com"], everySession: false, wholeListing: true },
         minExpected: 5,
         summary: summary("biletix", 12),
       }),

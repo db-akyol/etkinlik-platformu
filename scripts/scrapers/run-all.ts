@@ -72,19 +72,22 @@ interface RegisteredParser {
    * from one of its `hosts` that it lists no more is reported after the
    * run, and in time removed (lib/withdrawn.ts).
    *
-   * Only for a source whose run reads its whole listing, fails loudly when
-   * part of it cannot be read, and stores every row through
-   * upsertScrapedEvent. `everySession` says whether that listing has an
-   * entry for every session (biletinial.com) or the scraper stores one date
-   * for each event (biletix.com); in the second case only an event that has
-   * left the listing altogether is reported.
+   * Only for a source that stores every row through upsertScrapedEvent.
+   * `everySession` says whether every session of an event is read
+   * (biletinial.com, bubilet.com.tr) or one date for each event
+   * (biletix.com): only in the first case is a session reported that has
+   * gone from an event still listed. `wholeListing` says whether a run that
+   * went well is sure to have seen every event the source lists
+   * (biletinial.com, biletix.com: a page that fails stops the run) or part
+   * of the listing can go missing unnoticed (bubilet.com.tr): only in the
+   * first case is an event reported whose page was not listed at all.
    *
-   * Leave it out when the listing is cut short (the municipality's page
-   * shows its latest entries only), when the parser updates its rows itself
-   * (the match scraper), or when the source is read somewhere else (the
-   * university, from the project owner's machine).
+   * Leave it out when the listing is cut short by design (the
+   * municipality's page shows its latest entries only), when the parser
+   * updates its rows itself (the match scraper), or when the source is read
+   * somewhere else (the university, from the project owner's machine).
    */
-  judged?: { hosts: string[]; everySession: boolean };
+  judged?: { hosts: string[]; everySession: boolean; wholeListing: boolean };
 }
 
 const PARSERS: RegisteredParser[] = [
@@ -92,13 +95,13 @@ const PARSERS: RegisteredParser[] = [
     name: "biletinial.com",
     run: runBiletinial,
     minExpected: 10,
-    judged: { hosts: ["biletinial.com"], everySession: true },
+    judged: { hosts: ["biletinial.com"], everySession: true, wholeListing: true },
   },
   {
     name: "biletix.com",
     run: runBiletix,
     minExpected: 5,
-    judged: { hosts: ["biletix.com"], everySession: false },
+    judged: { hosts: ["biletix.com"], everySession: false, wholeListing: true },
   },
   // Zero, on purpose: this source genuinely has nothing upcoming much of
   // the time (verified 2026-09-15 — 20 events listed, all of them months
@@ -109,11 +112,16 @@ const PARSERS: RegisteredParser[] = [
   // bubilet.ts fetches (43 Konser, 15 Tiyatro, 1 Atölye, 0 Spor that day) —
   // set well below that so an ordinarily-quiet Spor/Atölye day doesn't trip
   // this, but a Cloudflare-bypass or page-structure break still does.
-  // Not judged yet: bubilet_fetch.py skips a category it cannot fetch and
-  // carries on, so a run that looks whole may have missed part of the
-  // listing. Once it says so, this can be judged the way biletix.com is (it
-  // too stores one date for each event).
-  { name: "bubilet.com.tr", run: runBubilet, minExpected: 10 },
+  // Every date of an event is read, so a session gone from an event that is
+  // still listed counts. An event that was not listed does not:
+  // bubilet_fetch.py skips a category it cannot fetch and carries on, so a
+  // run that looks whole may have missed part of the listing.
+  {
+    name: "bubilet.com.tr",
+    run: runBubilet,
+    minExpected: 10,
+    judged: { hosts: ["bubilet.com.tr"], everySession: true, wholeListing: false },
+  },
   // Zero: between seasons, and in weeks where TFF hasn't dated the next
   // home match yet, nothing upcoming is a correct result.
   { name: "tff.org (Amedspor maçları)", run: runAmedsporTff, minExpected: 0 },
@@ -148,7 +156,7 @@ export function findSilentFailures(
 export function judgedSources(
   runs: {
     name: string;
-    judged?: { hosts: string[]; everySession: boolean };
+    judged?: { hosts: string[]; everySession: boolean; wholeListing: boolean };
     minExpected: number;
     /** False when the parser crashed or the source could not be reached. */
     answered: boolean;
