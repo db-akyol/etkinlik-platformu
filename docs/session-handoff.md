@@ -6,12 +6,13 @@ ettirebilsin diye. Projenin orijinal planı için
 [`docs/plan.md`](./plan.md); scraper'ların ayrıntısı için
 [`scripts/scrapers/README.md`](../scripts/scrapers/README.md).
 
-**Son güncelleme:** 2026-12-22 — Aralık ayında eklenenler "Şu an ne
+**Son güncelleme:** 2026-12-25 — Aralık ayında eklenenler "Şu an ne
 çalışıyor" altında: Instagram gönderi üreticisi (karusel + Reels; hafta
-sonu, ücretsiz etkinlikler, maç günü), Dicle Üniversitesi'nin yerel
-bilgisayardan çekilmesi, ulaşılamayan kaynak bildirimi, mekân sayfalarının
-arama açıklamaları ve arama etiketlerinin `<head>`'e alınması (Google
-canonical'ı hiç görmüyordu, aşağıya bakın).
+sonu, ücretsiz etkinlikler, maç günü, özel günler), Dicle Üniversitesi'nin
+yerel bilgisayardan çekilmesi, ulaşılamayan kaynak bildirimi, mekân
+sayfalarının arama açıklamaları, arama etiketlerinin `<head>`'e alınması
+(Google canonical'ı hiç görmüyordu, aşağıya bakın), sitenin Instagram
+hesabına bağlanması ve tarama saatinin saat başından kaydırılması.
 
 ## Tasarım ("Uygulama gibi", 2026-09-27; `main`'de ve canlıda)
 
@@ -86,6 +87,16 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   - `tff.org` — Amedspor'un sıradaki maçları (aşağıya bakın)
   - Dicle Üniversitesi — GitHub'dan ulaşılamıyor, yerelden çekiliyor
     (aşağıya bakın)
+- **Tarama saatleri (2026-12-25).** `scrape.yml` artık `23 6,18 * * *`
+  (Türkiye saatiyle 09:23 ve 21:23). Eski `0 6,18` zamanlamasında 17–23
+  Aralık çalıştırmaları 3–8 saat geç başladı, 10–15 Aralık'ta günde iki
+  yerine tek çalıştırma oldu. GitHub'ın kendi belgesi zamanlanmış işlerin
+  yoğunlukta geciktiğini, en çok saat başlarında yığıldığını ve bazılarının
+  hiç çalıştırılmadığını söylüyor; saat başından uzak bir dakika bu
+  olasılığı azaltır, saati garanti etmez. Gerçek başlama saatlerine
+  `gh run list --workflow scrape.yml --event schedule` ile bakılır. Depoda
+  60 gün hiç hareket olmazsa GitHub zamanlanmış işleri kendiliğinden
+  kapatır.
 - **PWA katmanı** — manifest, service worker, offline sayfası.
 - **Keşfedilebilirlik (2026-09-23)** — `app/sitemap.ts` (ana sayfa + tüm
   `approved` etkinlikler, `force-dynamic` çünkü scraper Next'i bypass ediyor),
@@ -158,11 +169,20 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   (`scrape.yml`'deki sayaç adımı). Sayfa yapısı değişip sıfır etkinlik
   dönmesi ise hâlâ hata.
 - **Instagram gönderileri (2026-12).** `scripts/social/` hesabın
-  (@diyarbakiretkinlik) gönderilerini çiziyor: 1080x1350 karusel, 1080x1920
-  Reels (`reel.mp4` + kapak) ve açıklama metni. Üç tür var:
+  (@diyarbakiretkinlik2112) gönderilerini çiziyor: 1080x1350 karusel,
+  1080x1920 Reels (`reel.mp4` + kapak) ve açıklama metni. Dört tür var:
   `weekend` (hafta sonu), `free` (bugünden itibaren 7 günün ücretsiz
-  etkinlikleri) ve `match` (Amedspor'un saati kesinleşmiş sıradaki maçı).
-  "Draw social post" iş akışı (`social-post.yml`, elle, `kind` girdisiyle)
+  etkinlikleri), `match` (Amedspor'un saati kesinleşmiş sıradaki maçı) ve
+  `occasion` (özel bir dönem: yılbaşı haftası, bayram, festival). `occasion`
+  ilk ve son günü (`YYYY-AA-GG`, en çok 14 gün) ve kapaktaki sorunun
+  başını alır: "Yılbaşı haftasında" yazılırsa kapak "Yılbaşı haftasında
+  Diyarbakır'da ne var?" olur; isteğe bağlı kendi etiketleri `#haftasonu`
+  yerine geçer (`parseOccasion`, `weekend-post.ts`). Geçmiş günler
+  çizilmez, tarih ya da başlık hatalıysa iş akışı ne yazılması gerektiğini
+  söyleyerek durur. Kapakta sorunun son sözcükleri ("ne var?") satır
+  sonunda bölünmez.
+  "Draw social post" iş akışı (`social-post.yml`, elle, `kind` girdisiyle;
+  `occasion` için `from`, `to`, `headline`, `hashtags`)
   canlı veriden çizip sonucu artifact olarak bırakır; **hiçbir şey otomatik
   paylaşılmıyor**, paylaşım elle yapılıyor. Sayfalar HTML olarak Chromium'da
   çiziliyor, Reels kare kare ffmpeg'e veriliyor (`draw.ts`). Maçlarda afiş
@@ -239,6 +259,25 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   Google ana sayfayı (24 Aralık) ve konser sayfasını (23 Aralık) kendiliğinden
   yeniden taramış ve ikisinde de beyan edilen canonical'ı görüyor; mekân ve
   etkinlik sayfalarının çoğu hâlâ Kasım–Aralık başındaki hâliyle dizinde.
+- **Sitenin Instagram hesabı (2026-12-25).** Her sayfanın alt bilgisinde
+  hesaba bağlantı var; ana sayfadaki yapısal veriye `WebSite`'ın yanına bir
+  `Organization` eklendi ve hesabı `sameAs` ile sitenin kendi hesabı olarak
+  gösteriyor (logo: `/icons/icon-512.png`). İkisi de
+  `lib/site-identity.ts`'te; hesabın adresi değişirse tek yer orası. Google
+  bu veriyi yalnızca ana sayfadan okuyor ve `Organization` adının site
+  adıyla aynı olmasını istiyor (testi var).
+- **Bozuk adresler (2026-12-25).** `?gun=2026-12-32` ya da `2026-13-01`
+  gibi takvimde olmayan bir gün listeyi 500 hatasına düşürüyordu
+  (`parseDayParam`, `lib/event-filters.ts`); artık geçersiz her değer gibi
+  yok sayılıyor. Kimlik biçiminde olmayan bir etkinlik adresi
+  (`/etkinlik/yarim-kalmis-link`) veritabanında hata verdiği için "Bir
+  şeyler ters gitti, tekrar dene" sayfasını gösteriyordu; artık
+  "bulunamadı" (`lib/event-id.ts`). Bilinmesi gereken: olmayan bir
+  etkinlik, mekân ya da kategori adresi **404 değil 200** döner, çünkü
+  yükleme ekranı (`loading.tsx`) yüzünden yanıt, sayfanın bulunamadığı
+  anlaşılmadan başlamış olur; Next bu durumda `<head>`'e `noindex` koyar,
+  yani dizine girmez. Gerçek 404 yalnızca hiçbir rotaya uymayan
+  adreslerde.
 - **Konser başlıkları:** konser sayfalarının `<title>`'ı "<sanatçı> Diyarbakır
   Konseri – tarih, mekân" (`concertSearchName`, `lib/event-seo.ts`); Search
   Console'daki sorguların kalıbı bu.
@@ -402,7 +441,6 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
   editörü ile, diğer migration'larda olduğu gibi) — yoksa görsel yükleme
   adımı başarısız olur. Detay:
   `docs/design/instagram-assisted-entry.md`.
-- **PWA ikonları hâlâ placeholder** (turuncu kare + "E").
 - **Web push bildirimleri yok** (plan.md Faz 1'de var, ertelendi).
 - `.env.local` yerel Supabase'i (`127.0.0.1:54321`) gösteriyor. Scraper'ları
   elle çalıştırırsanız **yerel** DB'ye yazarlar. Dikkat: env değişkenlerini
@@ -417,10 +455,10 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
 npx supabase start   # yerel Supabase (Docker Desktop açık olmalı)
 npm run dev          # http://localhost:3000
 
-npm test             # 181 test, ağ ve DB gerektirmez, ~0.5 sn
+npm test             # 407 test, ağ ve DB gerektirmez, ~2 sn
 npm run typecheck
 npm run lint
-npm run scrape       # dört scraper'ı da çalıştırır (.env.local'deki DB'ye yazar)
+npm run scrape       # bütün scraper'ları çalıştırır (.env.local'deki DB'ye yazar)
 ```
 
 > **Not:** `npm run build` çalışırken `npm run dev` açıksa `.next` kilidi
@@ -429,7 +467,7 @@ npm run scrape       # dört scraper'ı da çalıştırır (.env.local'deki DB'y
 
 > **Not:** `npm run scrape` bubilet için Python 3 + `pip install -r
 > scripts/scrapers/requirements.txt` ister (bkz. `scripts/scrapers/README.md`).
-> Kurulu değilse sadece bubilet parser'ı hata verir, diğer üç kaynak
+> Kurulu değilse sadece bubilet parser'ı hata verir, diğer kaynaklar
 > etkilenmez.
 
 Yeni test dosyası eklerseniz `package.json`'daki `scripts.test` listesine de
@@ -471,16 +509,15 @@ sürece admin olmazlar.
    sadece TEK gün içindeki saat farklarını kapsıyor — canlıda yeni bir
    çift kayıt türü görülürse ilk şüphelenilecek yer `lib/normalize.ts`'teki
    `titlesMatchForDedup`/`sameDayCrossSourceMatch`.
-3. **PWA ikonlarını gerçek marka görseliyle değiştirmek.**
-4. **Web push bildirimleri.**
-5. Search Console'da "Sayfa sayısı" raporunu izlemek: "standart sayfa
+3. **Web push bildirimleri.**
+4. Search Console'da "Sayfa sayısı" raporunu izlemek: "standart sayfa
    olmadan kopya" (22 Aralık'ta 163) azalmalı, "uygun standart etikete sahip
    alternatif sayfa" ve "yönlendirmeli sayfa" artmalı; performans raporunda
    `?gun=`/`?fiyat=` adreslerinin gösterimi `/kategori/...` ve `/`'ye
    geçmeli. Google'da `site:diyarbakiretkinlik.vercel.app` aramasıyla site
    adının ("Vercel" yerine "Diyarbakır Etkinlik" ya da alan adı), simgenin
    ve başlıkların değişip değişmediğine de bakın.
-6. Sıra yükseltmek için siteye dışarıdan bağlantı (mekânlar, yerel haber
+5. Sıra yükseltmek için siteye dışarıdan bağlantı (mekânlar, yerel haber
    siteleri). Kod tarafında başlık/açıklama işi büyük ölçüde bitti.
-7. Instagram'da otomatik paylaşım (Business hesap + Facebook sayfası + API
+6. Instagram'da otomatik paylaşım (Business hesap + Facebook sayfası + API
    anahtarı gerekir); şimdilik gönderiler elle paylaşılıyor.
