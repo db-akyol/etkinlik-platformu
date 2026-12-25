@@ -114,7 +114,11 @@ def parse_item(item, category_name):
         "url": f"https://www.bubilet.com.tr/diyarbakir/etkinlik/{item.get('slug')}",
         "category_name": category_name,
         "date_iso": dates[0] if dates else None,
+        # Every date the item lists, and the city of each of its venues:
+        # bubilet.ts decides from these which dates are sessions here.
+        "dates": dates,
         "venue": venue_name,
+        "venue_city_ids": [v.get("cityId") for v in venues],
         "performers": performers,
         "price": item.get("price"),
         "discounted_price": item.get("discountedPrice"),

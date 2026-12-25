@@ -8,7 +8,7 @@ process.env.TZ = "America/New_York";
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { itemToEvent, type BubiletRawEvent } from "./bubilet";
+import { itemToEvent, sessionDates, type BubiletRawEvent } from "./bubilet";
 
 const SAMPLE: BubiletRawEvent = {
   id: 19691,
@@ -90,5 +90,59 @@ describe("itemToEvent", () => {
   test("collapses whitespace in the title, same as every other parser", () => {
     const event = itemToEvent({ ...SAMPLE, title: "  Dedublüman   Konseri  " });
     assert.equal(event?.title, "Dedublüman Konseri");
+  });
+});
+
+describe("sessionDates", () => {
+  const JANUARY = "2027-01-10T17:30:00+00:00";
+  const FEBRUARY = "2027-02-19T17:30:00+00:00";
+
+  test("gives every date the source lists for the event, in its order", () => {
+    assert.deepEqual(sessionDates({ ...SAMPLE, date_iso: JANUARY, dates: [JANUARY, FEBRUARY], venue_city_ids: [21] }), [
+      "2027-01-10T17:30:00.000Z",
+      "2027-02-19T17:30:00.000Z",
+    ]);
+  });
+
+  test("gives the one date an older fetch script wrote", () => {
+    assert.deepEqual(sessionDates(SAMPLE), ["2026-09-18T18:00:00.000Z"]);
+  });
+
+  test("gives nothing for an item without a date", () => {
+    assert.deepEqual(sessionDates({ ...SAMPLE, date_iso: null }), []);
+    assert.deepEqual(sessionDates({ ...SAMPLE, date_iso: null, dates: [] }), []);
+  });
+
+  test("leaves out a date it cannot read and a date given twice", () => {
+    assert.deepEqual(
+      sessionDates({
+        ...SAMPLE,
+        date_iso: JANUARY,
+        // The same instant, written with another offset.
+        dates: [JANUARY, "soon", "2027-01-10T20:30:00+03:00", FEBRUARY],
+        venue_city_ids: [21],
+      }),
+      ["2027-01-10T17:30:00.000Z", "2027-02-19T17:30:00.000Z"],
+    );
+  });
+
+  test("keeps to the first date when one of the venues is in another city", () => {
+    // Then the later dates may be that other city's, and nothing here says
+    // which date belongs to which venue.
+    assert.deepEqual(
+      sessionDates({ ...SAMPLE, date_iso: JANUARY, dates: [JANUARY, FEBRUARY], venue_city_ids: [21, 34] }),
+      ["2027-01-10T17:30:00.000Z"],
+    );
+  });
+
+  test("reads every date when no venue says which city it is in", () => {
+    assert.deepEqual(
+      sessionDates({ ...SAMPLE, date_iso: JANUARY, dates: [JANUARY, FEBRUARY], venue_city_ids: [null] }),
+      ["2027-01-10T17:30:00.000Z", "2027-02-19T17:30:00.000Z"],
+    );
+    assert.deepEqual(sessionDates({ ...SAMPLE, date_iso: JANUARY, dates: [JANUARY, FEBRUARY] }), [
+      "2027-01-10T17:30:00.000Z",
+      "2027-02-19T17:30:00.000Z",
+    ]);
   });
 });

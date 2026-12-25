@@ -41,8 +41,13 @@ export interface BubiletRawEvent {
   title: string | null;
   url: string;
   category_name: string;
+  /** The first of `dates`. */
   date_iso: string | null;
+  /** Every date the source lists for the event; absent in older output. */
+  dates?: string[];
   venue: string | null;
+  /** bubilet's own city id of each venue, where it gives one. */
+  venue_city_ids?: (number | null)[];
   performers: string[];
   price: number | null;
   discounted_price: number | null;
@@ -115,6 +120,32 @@ function resolvePrice(item: BubiletRawEvent): string | null {
   return amount != null ? formatPriceTL(amount) : null;
 }
 
+/** Diyarbakır, as bubilet numbers its cities (see bubilet_fetch.py). */
+const DIYARBAKIR_CITY_ID = 21;
+
+/**
+ * The dates of `item` that can be taken for sessions in Diyarbakır, as UTC
+ * instants in the source's order.
+ *
+ * Every date it lists, while none of its venues is in another city. An
+ * event with a venue elsewhere may list that city's dates as well, and
+ * nothing in the item says which date belongs to which venue, so only the
+ * first is kept then.
+ */
+export function sessionDates(item: BubiletRawEvent): string[] {
+  const elsewhere = (item.venue_city_ids ?? []).some((id) => id !== null && id !== DIYARBAKIR_CITY_ID);
+  const given = item.dates && item.dates.length > 0 ? item.dates : item.date_iso ? [item.date_iso] : [];
+
+  const instants: string[] = [];
+  for (const date of elsewhere ? given.slice(0, 1) : given) {
+    const at = new Date(date);
+    if (Number.isNaN(at.getTime())) continue;
+    const iso = at.toISOString();
+    if (!instants.includes(iso)) instants.push(iso);
+  }
+  return instants;
+}
+
 export function itemToEvent(item: BubiletRawEvent): ScrapedEventInput | null {
   if (!item.title || !item.date_iso) return null;
 
@@ -142,6 +173,18 @@ export async function run(): Promise<ScrapeRunResult> {
 
   const rawItems = await fetchViaPython();
   console.log(`[${SOURCE_NAME}] received ${rawItems.length} raw item(s).`);
+
+  // Only the first date of each event is stored so far. Say which events
+  // list more, so that what the list holds can be checked against the
+  // source's own pages before the rest is stored too.
+  const withMoreDates = rawItems.filter((item) => (item.dates?.length ?? 0) > 1);
+  console.log(`[${SOURCE_NAME}] ${withMoreDates.length} event(s) list more than one date.`);
+  for (const item of withMoreDates) {
+    console.log(
+      `[${SOURCE_NAME}]   "${item.title}": ${item.dates?.join(", ")} ` +
+        `(venue cities: ${(item.venue_city_ids ?? []).join(", ") || "none given"}) ${item.url}`,
+    );
+  }
 
   const now = Date.now();
   const items = rawItems
