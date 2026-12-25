@@ -5,15 +5,32 @@ name: Draw social post
 # artifact. Nothing is posted from here. A kind with nothing to show (no free
 # events this week, no match with a confirmed hour) draws nothing and says so
 # in the log.
+#
+# "occasion" is the one kind that needs more than its name: the first and
+# last day and the words its question opens with, for a holiday week or a
+# festival. For New Year's week: from 2026-12-31, to 2027-01-03, headline
+# "Yılbaşı haftasında", which draws "Yılbaşı haftasında Diyarbakır'da ne var?".
 
 on:
   workflow_dispatch:
     inputs:
       kind:
-        description: "weekend: this weekend · free: free events this week · match: Amedspor's next match"
+        description: "weekend: this weekend · free: free events this week · match: Amedspor's next match · occasion: the days below"
         type: choice
-        options: [weekend, free, match]
+        options: [weekend, free, match, occasion]
         default: weekend
+      from:
+        description: "occasion only: first day, YYYY-MM-DD"
+        type: string
+      to:
+        description: "occasion only: last day, YYYY-MM-DD"
+        type: string
+      headline:
+        description: "occasion only: what the question opens with, e.g. Yılbaşı haftasında"
+        type: string
+      hashtags:
+        description: "occasion only, optional: its own hashtags, e.g. #yılbaşı #yeniyıl"
+        type: string
 
 jobs:
   draw:
@@ -39,9 +56,15 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
       - name: Draw slides and reel
-        run: npx tsx scripts/social/generate.ts social-out "$KIND"
+        # The inputs come through the environment: text typed into a form is
+        # never pasted into the command itself.
+        run: npx tsx scripts/social/generate.ts social-out "$KIND" "$FROM" "$TO" "$HEADLINE" "$HASHTAGS"
         env:
           KIND: ${{ inputs.kind }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+          HEADLINE: ${{ inputs.headline }}
+          HASHTAGS: ${{ inputs.hashtags }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 

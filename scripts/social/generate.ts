@@ -8,10 +8,14 @@
  *   caption.txt     the caption, for either
  *
  *   npx tsx scripts/social/generate.ts [out-dir] [weekend|free|match]
+ *   npx tsx scripts/social/generate.ts [out-dir] occasion <from> <to> <headline> [hashtags]
  *
- *   weekend  this weekend's events, as the site's weekend page shows them
- *   free     the free events of the seven days from today
- *   match    Amedspor's next match with a confirmed hour
+ *   weekend   this weekend's events, as the site's weekend page shows them
+ *   free      the free events of the seven days from today
+ *   match     Amedspor's next match with a confirmed hour
+ *   occasion  the events of a named stretch of days, a holiday week say:
+ *             occasion 2026-12-31 2027-01-03 "Yılbaşı haftasında" "#yılbaşı"
+ *             draws "Yılbaşı haftasında Diyarbakır'da ne var?"
  *
  * Reads with the same env vars the scrapers use. Only draws: nothing is
  * posted from here. The reel needs ffmpeg on the PATH.
@@ -24,9 +28,9 @@ import { getDiyarbakirCityId } from "../scrapers/lib/resolve-refs";
 import { getSupabaseAdmin } from "../scrapers/lib/supabase-admin";
 import { draw, drawMatch } from "./draw";
 import { buildMatchPost, type MatchRow } from "./match-post";
-import { buildWeekendPost, type PostEvent } from "./weekend-post";
+import { buildWeekendPost, parseOccasion, type PostEvent } from "./weekend-post";
 
-const KINDS = ["weekend", "free", "match"] as const;
+const KINDS = ["weekend", "free", "match", "occasion"] as const;
 
 async function main() {
   const outDir = path.resolve(process.argv[2] ?? "social-out");
@@ -54,7 +58,12 @@ async function main() {
     return;
   }
 
-  const { from, to } = kind === "free" ? { from: today, to: addCalendarDays(today, 6) } : weekendRange(today);
+  // Read before anything is fetched: a mistyped day should say so at once.
+  const [firstDay, lastDay, headline, hashtags] = process.argv.slice(4);
+  const occasion =
+    kind === "occasion" ? parseOccasion({ from: firstDay, to: lastDay, headline, hashtags }, today) : null;
+  const { from, to } =
+    occasion ?? (kind === "free" ? { from: today, to: addCalendarDays(today, 6) } : weekendRange(today));
   const cityId = await getDiyarbakirCityId(supabase);
   const { data, error } = await supabase
     .from("events")
@@ -67,7 +76,9 @@ async function main() {
     .returns<PostEvent[]>();
   if (error) throw error;
 
-  const post = buildWeekendPost(data ?? [], from, to, kind);
+  const post = occasion
+    ? buildWeekendPost(data ?? [], from, to, "weekend", occasion.texts)
+    : buildWeekendPost(data ?? [], from, to, kind === "free" ? "free" : "weekend");
   if (post.total === 0) {
     console.log(`No ${kind === "free" ? "free " : ""}events for ${post.range}; nothing to draw.`);
     return;

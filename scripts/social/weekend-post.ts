@@ -1,11 +1,11 @@
 /**
  * The list posts for Instagram, as data: the weekly "this weekend in
- * Diyarbakır" and "free this week" — which events go on which slide, and
- * the caption. Pure — rendering the slides to
- * images and video is scripts/social/slides.ts and generate.ts.
+ * Diyarbakır" and "free this week", and one for an occasion asked for by
+ * hand — which events go on which slide, and the caption. Pure — rendering
+ * the slides to images and video is scripts/social/slides.ts and generate.ts.
  */
 import { TFF_MATCH_URL_PREFIX } from "../../lib/amedspor";
-import { addCalendarDays, isFreePrice } from "../../lib/event-filters";
+import { addCalendarDays, isFreePrice, parseDayParam } from "../../lib/event-filters";
 import { groupSessions } from "../../lib/event-groups";
 import {
   formatDayLong,
@@ -91,20 +91,20 @@ export interface PostDay {
   items: PostItem[];
 }
 
-/** The weekend's events, or the coming week's free ones. */
+/** Which events a post lists: all of its days', or only the free ones. */
 export type PostKind = "weekend" | "free";
 
-export const POST_TEXTS: Record<
-  PostKind,
-  {
-    /** The question on the cover, a line each on the reel; `em` is the coloured line. */
-    title: { text: string; em?: true }[];
-    /** "Bu hafta sonu 4 etkinlik daha var." */
-    period: string;
-    unit: string;
-    hashtags: string;
-  }
-> = {
+/** The words a post is written in. */
+export interface PostTexts {
+  /** The question on the cover, a line each on the reel; `em` is the coloured line. */
+  title: { text: string; em?: true }[];
+  /** "Bu hafta sonu 4 etkinlik daha var." */
+  period: string;
+  unit: string;
+  hashtags: string;
+}
+
+export const POST_TEXTS: Record<PostKind, PostTexts> = {
   weekend: {
     title: [{ text: "Bu hafta sonu" }, { text: "Diyarbakır'da", em: true }, { text: "ne var?" }],
     period: "Bu hafta sonu",
@@ -120,8 +120,85 @@ export const POST_TEXTS: Record<
   },
 };
 
+/** An occasion's post covers at most this many days: a longer stretch is a mistyped date. */
+const OCCASION_MAX_DAYS = 14;
+/** What still reads as a question on the cover. */
+const HEADLINE_MAX = 30;
+const OCCASION_HASHTAGS_MAX = 5;
+
+export interface Occasion {
+  from: string;
+  to: string;
+  texts: PostTexts;
+}
+
+/**
+ * A post for a named stretch of days — a holiday week, a festival — asked
+ * for by hand: its first and last day, and the words its question opens
+ * with ("Yılbaşı haftasında", for "Yılbaşı haftasında Diyarbakır'da ne
+ * var?"). Its own hashtags, if any, take the place of the weekend's.
+ *
+ * Days already past are left out, as the weekend post leaves them out.
+ * Throws, saying what to change, when the request cannot be drawn.
+ */
+export function parseOccasion(
+  asked: { from?: string; to?: string; headline?: string; hashtags?: string },
+  today: string,
+): Occasion {
+  const from = parseDayParam(asked.from?.trim());
+  const to = parseDayParam(asked.to?.trim());
+  if (!from || !to) {
+    throw new Error(
+      `An occasion needs its first and last day as YYYY-MM-DD: got "${asked.from ?? ""}" and "${asked.to ?? ""}"`,
+    );
+  }
+  if (to < from) throw new Error(`The last day (${to}) is before the first (${from})`);
+  if (to < today) throw new Error(`${formatDayRange(from, to)} is over`);
+  if (addCalendarDays(from, OCCASION_MAX_DAYS - 1) < to) {
+    throw new Error(`An occasion covers at most ${OCCASION_MAX_DAYS} days: ${from} to ${to} is more`);
+  }
+
+  const headline = (asked.headline ?? "").trim().replace(/\s+/g, " ");
+  if (!headline || headline.length > HEADLINE_MAX) {
+    throw new Error(
+      `An occasion needs a headline of at most ${HEADLINE_MAX} characters, the words its question opens with: got "${headline}"`,
+    );
+  }
+
+  const hashtags = [
+    ...new Set(
+      (asked.hashtags ?? "")
+        .split(/[\s,]+/)
+        .filter(Boolean)
+        .map((tag) => tag.replace(/^#/, "").toLocaleLowerCase("tr-TR")),
+    ),
+  ];
+  const odd = hashtags.find((tag) => !/^[\p{L}\p{N}_]+$/u.test(tag));
+  if (odd !== undefined) throw new Error(`"#${odd}" is not a hashtag: one word of letters and digits`);
+  if (hashtags.length > OCCASION_HASHTAGS_MAX) {
+    throw new Error(`An occasion takes at most ${OCCASION_HASHTAGS_MAX} hashtags of its own: got ${hashtags.length}`);
+  }
+
+  return {
+    from: from < today ? today : from,
+    to,
+    texts: {
+      title: [{ text: headline }, { text: "Diyarbakır'da", em: true }, { text: "ne var?" }],
+      period: headline,
+      unit: "etkinlik",
+      hashtags: [
+        "#diyarbakır #diyarbakıretkinlik #amed #diyarbakırkonser #diyarbakırtiyatro",
+        ...hashtags.map((tag) => `#${tag}`),
+        "#etkinlik #konser #tiyatro",
+      ].join(" "),
+    },
+  };
+}
+
 export interface WeekendPost {
   kind: PostKind;
+  /** Its kind's words (POST_TEXTS), or an occasion's own. */
+  texts: PostTexts;
   /** "12 – 13 Aralık" */
   range: string;
   days: PostDay[];
@@ -139,6 +216,7 @@ export function buildWeekendPost(
   from: string,
   to: string,
   kind: PostKind = "weekend",
+  texts: PostTexts = POST_TEXTS[kind],
 ): WeekendPost {
   const groups = groupSessions(kind === "free" ? events.filter((event) => isFreePrice(event.price)) : events);
   const days: PostDay[] = [];
@@ -164,7 +242,13 @@ export function buildWeekendPost(
       })),
     });
   }
-  return { kind, range: formatDayRange(from, to), days, total: days.reduce((sum, day) => sum + day.items.length, 0) };
+  return {
+    kind,
+    texts,
+    range: formatDayRange(from, to),
+    days,
+    total: days.reduce((sum, day) => sum + day.items.length, 0),
+  };
 }
 
 /** Every poster the post shows, once each, in the order the events are shown. */
@@ -235,7 +319,7 @@ export function paginate(post: WeekendPost, maxLists: number = MAX_SLIDES - 2): 
 
 /** The caption: the same list as text, then where the rest is. Kept under Instagram's limit. */
 export function buildCaption(post: WeekendPost): string {
-  const texts = POST_TEXTS[post.kind];
+  const { texts } = post;
   const head = `${texts.title.map((line) => line.text).join(" ")} (${post.range})`;
   const accounts = venueAccounts(post);
   const mentions = accounts.length > 0 ? `\n\nEtiketler: ${accounts.map((account) => `@${account}`).join(" ")}` : "";

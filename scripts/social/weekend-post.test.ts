@@ -8,9 +8,11 @@ import {
   buildCaption,
   buildWeekendPost,
   paginate,
+  parseOccasion,
   posterUrls,
   venueAccounts,
   withPosters,
+  POST_TEXTS,
   ROWS_PER_SLIDE,
   type PostEvent,
   type WeekendPost,
@@ -156,7 +158,13 @@ const postOf = (counts: number[]): WeekendPost => {
       free: false,
     })),
   }));
-  return { kind: "weekend", range: "12 – 13 Aralık", days, total: counts.reduce((a, b) => a + b, 0) };
+  return {
+    kind: "weekend",
+    texts: POST_TEXTS.weekend,
+    range: "12 – 13 Aralık",
+    days,
+    total: counts.reduce((a, b) => a + b, 0),
+  };
 };
 
 describe("paginate", () => {
@@ -242,5 +250,94 @@ describe("the free-events post", () => {
     assert.match(caption, /^Bu hafta Diyarbakır'da ücretsiz ne var\? \(/);
     assert.match(caption, /#ücretsizetkinlik/);
     assert.ok(!caption.includes("#haftasonu"));
+  });
+});
+
+describe("a post for an occasion", () => {
+  const asked = { from: "2026-12-31", to: "2027-01-03", headline: "Yılbaşı haftasında" };
+  const today = "2026-12-25";
+
+  test("covers the days asked for, under the occasion's own question", () => {
+    const occasion = parseOccasion({ ...asked, headline: "  Yılbaşı haftasında " }, today);
+    assert.equal(occasion.from, "2026-12-31");
+    assert.equal(occasion.to, "2027-01-03");
+    assert.deepEqual(occasion.texts.title, [
+      { text: "Yılbaşı haftasında" },
+      { text: "Diyarbakır'da", em: true },
+      { text: "ne var?" },
+    ]);
+    assert.equal(occasion.texts.period, "Yılbaşı haftasında");
+    assert.equal(occasion.texts.unit, "etkinlik");
+  });
+
+  test("lists every event of those days, across the turn of the year", () => {
+    const occasion = parseOccasion(asked, today);
+    const post = buildWeekendPost(
+      [
+        event("Yılbaşı Konseri", "2026-12-31T17:00:00.000Z", { price: "5.000 TL" }),
+        event("Pinokyo", "2027-01-03T10:00:00.000Z"),
+        // The evening before, and the Monday after: outside what was asked for.
+        event("Erken Gelen", "2026-12-30T17:00:00.000Z"),
+        event("Geç Kalan", "2027-01-04T17:00:00.000Z"),
+      ],
+      occasion.from,
+      occasion.to,
+      "weekend",
+      occasion.texts,
+    );
+    assert.equal(post.range, "31 Aralık – 3 Ocak");
+    assert.deepEqual(
+      post.days.map((day) => [day.label, day.items.map((item) => item.title)]),
+      [
+        ["31 Aralık Perşembe", ["Yılbaşı Konseri"]],
+        ["3 Ocak Pazar", ["Pinokyo"]],
+      ],
+    );
+  });
+
+  test("asks its question in the caption, with its hashtags in place of the weekend's", () => {
+    const occasion = parseOccasion({ ...asked, hashtags: "yılbaşı, #YeniYıl  #yılbaşı" }, today);
+    const caption = buildCaption(
+      buildWeekendPost([event("Yılbaşı Konseri", "2026-12-31T17:00:00.000Z")], occasion.from, occasion.to, "weekend", occasion.texts),
+    );
+    assert.match(caption, /^Yılbaşı haftasında Diyarbakır'da ne var\? \(31 Aralık – 3 Ocak\)\n/);
+    assert.match(caption, /#diyarbakır #diyarbakıretkinlik .*#yılbaşı #yeniyıl /);
+    assert.equal(caption.match(/#yılbaşı(?!\p{L})/gu)?.length, 1);
+    assert.ok(!caption.includes("#haftasonu"));
+  });
+
+  test("leaves the weekend post's words alone", () => {
+    const post = buildWeekendPost([event("Keşif", "2026-12-12T12:00:00.000Z")], "2026-12-12", "2026-12-13");
+    assert.equal(post.texts, POST_TEXTS.weekend);
+    assert.equal(buildWeekendPost([], "2026-12-12", "2026-12-18", "free").texts, POST_TEXTS.free);
+  });
+
+  test("starts from today once the occasion has begun", () => {
+    assert.equal(parseOccasion(asked, "2027-01-02").from, "2027-01-02");
+    assert.equal(parseOccasion(asked, "2027-01-03").from, "2027-01-03");
+  });
+
+  test("refuses days that are over, backwards, impossible or too many", () => {
+    assert.throws(() => parseOccasion(asked, "2027-01-04"), /is over/);
+    assert.throws(() => parseOccasion({ ...asked, from: "2027-01-05" }, today), /before/);
+    assert.throws(() => parseOccasion({ ...asked, from: "2026-12-32" }, today), /YYYY-MM-DD/);
+    assert.throws(() => parseOccasion({ ...asked, to: "3 Ocak" }, today), /YYYY-MM-DD/);
+    assert.throws(() => parseOccasion({ ...asked, to: undefined }, today), /YYYY-MM-DD/);
+    assert.throws(() => parseOccasion({ ...asked, to: "2027-01-14" }, today), /14 days/);
+    // Exactly fourteen days is still allowed.
+    assert.equal(parseOccasion({ ...asked, to: "2027-01-13" }, today).to, "2027-01-13");
+  });
+
+  test("refuses a missing or overlong headline, and a hashtag that is not one word", () => {
+    assert.throws(() => parseOccasion({ ...asked, headline: "   " }, today), /headline/);
+    assert.throws(() => parseOccasion({ ...asked, headline: undefined }, today), /headline/);
+    assert.throws(() => parseOccasion({ ...asked, headline: "Yılbaşı ve yeni yılın ilk hafta sonunda" }, today), /headline/);
+    assert.throws(() => parseOccasion({ ...asked, hashtags: "#yıl-başı" }, today), /hashtag/);
+    assert.throws(() => parseOccasion({ ...asked, hashtags: "#a #b #c #d #e #f" }, today), /hashtag/);
+  });
+
+  test("needs no hashtags of its own", () => {
+    const { hashtags } = parseOccasion(asked, today).texts;
+    assert.equal(hashtags, "#diyarbakır #diyarbakıretkinlik #amed #diyarbakırkonser #diyarbakırtiyatro #etkinlik #konser #tiyatro");
   });
 });

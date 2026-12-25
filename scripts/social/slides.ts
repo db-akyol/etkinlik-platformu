@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import type { MatchPost } from "./match-post";
-import { paginate, POST_TEXTS, SITE_HOST, type PostItem, type SlideRow, type WeekendPost } from "./weekend-post";
+import { paginate, SITE_HOST, type PostItem, type SlideRow, type WeekendPost } from "./weekend-post";
 
 /** Instagram's portrait sizes: 4:5 for the carousel, 9:16 for the reel. */
 export const POST_SIZE = { width: 1080, height: 1350 };
@@ -101,24 +101,34 @@ function page(body: string, extraStyle = ""): string {
   return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><link rel="stylesheet" href="${FONT_CSS}"><style>${STYLE}${extraStyle}</style></head><body>${body}</body></html>`;
 }
 
-/** The cover's question, its lines joined by `separator`. */
+/**
+ * The cover's question, its lines joined by `separator`. The closing line
+ * ("ne var?") is kept whole: joined by a space the lines wrap where the
+ * slide's width says, and that used to leave "var?" on a line of its own.
+ */
 function coverTitle(post: WeekendPost, separator: string): string {
-  return POST_TEXTS[post.kind].title
-    .map((line) => (line.em ? `<em>${escapeHtml(line.text)}</em>` : escapeHtml(line.text)))
+  const { title } = post.texts;
+  return title
+    .map((line, i) => {
+      const text = escapeHtml(line.text);
+      const whole = i === title.length - 1 ? text.replace(/ /g, "&nbsp;") : text;
+      return line.em ? `<em>${whole}</em>` : whole;
+    })
     .join(separator);
 }
 
 /** "Bu hafta sonu 4 etkinlik daha var. ", or nothing when every event was shown. */
 function moreText(post: WeekendPost, left: number): string {
-  const texts = POST_TEXTS[post.kind];
-  return left > 0 ? `${texts.period} ${left} ${texts.unit} daha var. ` : "";
+  const { texts } = post;
+  // An occasion's words are typed in by hand, so they are escaped like any other text.
+  return left > 0 ? `${escapeHtml(texts.period)} ${left} ${escapeHtml(texts.unit)} daha var. ` : "";
 }
 
 function coverSlide(post: WeekendPost): string {
   return page(`${BRAND}
     <h1 class="cover-title display">${coverTitle(post, " ")}</h1>
     <p class="cover-range">${escapeHtml(post.range)}</p>
-    <p class="cover-count">${post.total} ${POST_TEXTS[post.kind].unit}</p>
+    <p class="cover-count">${post.total} ${escapeHtml(post.texts.unit)}</p>
     <div class="footer"><span>${SITE_HOST}</span><span class="pill">Kaydır →</span></div>`);
 }
 
@@ -242,7 +252,7 @@ export function reelScenes(post: WeekendPost): Scene[] {
     [
       `<h1 class="cover-title display">${coverTitle(post, "<br>")}</h1>
        <p class="cover-range">${escapeHtml(post.range)}</p>
-       <p class="cover-count">${post.total} ${POST_TEXTS[post.kind].unit}</p>
+       <p class="cover-count">${post.total} ${escapeHtml(post.texts.unit)}</p>
        <div class="strip">`,
       ...posters.map((item, i) => delayed("pop", i, thumb(item))),
       `</div>`,
