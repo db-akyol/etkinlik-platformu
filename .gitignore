@@ -45,3 +45,7 @@ yarn-error.log*
 next-env.d.ts
 .scrape-state.json
 social-out/
+
+# Python's compiled files (scripts/scrapers/bubilet_fetch.py)
+__pycache__/
+*.pyc
