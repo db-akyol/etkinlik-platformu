@@ -140,7 +140,7 @@ describe("judgedSources", () => {
   // see lib/withdrawn.ts.
   const ran = (over: Partial<Parameters<typeof judgedSources>[0][number]> = {}) => ({
     name: "biletinial.com",
-    hosts: ["biletinial.com"],
+    judged: { hosts: ["biletinial.com"], everySession: true },
     minExpected: 10,
     answered: true,
     summary: summary("biletinial.com (Diyarbakır)", 80),
@@ -148,7 +148,9 @@ describe("judgedSources", () => {
   });
 
   test("judges a source that answered in full", () => {
-    assert.deepEqual(judgedSources([ran()]), [{ name: "biletinial.com", hosts: ["biletinial.com"] }]);
+    assert.deepEqual(judgedSources([ran()]), [
+      { name: "biletinial.com", hosts: ["biletinial.com"], everySession: true },
+    ]);
   });
 
   test("does not judge a source that crashed or could not be reached", () => {
@@ -169,16 +171,31 @@ describe("judgedSources", () => {
     assert.deepEqual(judgedSources([ran({ summary: { ...summary("biletinial", 80), upserted: 0 } })]), []);
   });
 
-  test("does not judge a source that names no hosts", () => {
+  test("does not judge a source that is not registered to be judged", () => {
     // One whose listing is cut short, or that writes its rows itself.
-    assert.deepEqual(judgedSources([ran({ hosts: undefined }), ran({ hosts: [] })]), []);
+    assert.deepEqual(
+      judgedSources([ran({ judged: undefined }), ran({ judged: { hosts: [], everySession: true } })]),
+      [],
+    );
+  });
+
+  test("passes on whether every session of the source is read", () => {
+    const [biletix] = judgedSources([
+      ran({ name: "biletix.com", judged: { hosts: ["biletix.com"], everySession: false }, minExpected: 5 }),
+    ]);
+    assert.deepEqual(biletix, { name: "biletix.com", hosts: ["biletix.com"], everySession: false });
   });
 
   test("keeps the sources it judges in the order they ran", () => {
     const judged = judgedSources([
       ran(),
-      ran({ name: "Dicle Üniversitesi", hosts: undefined, minExpected: 0, answered: false }),
-      ran({ name: "biletix.com", hosts: ["biletix.com"], minExpected: 5, summary: summary("biletix", 12) }),
+      ran({ name: "Dicle Üniversitesi", judged: undefined, minExpected: 0, answered: false }),
+      ran({
+        name: "biletix.com",
+        judged: { hosts: ["biletix.com"], everySession: false },
+        minExpected: 5,
+        summary: summary("biletix", 12),
+      }),
     ]);
     assert.deepEqual(judged.map((source) => source.name), ["biletinial.com", "biletix.com"]);
   });

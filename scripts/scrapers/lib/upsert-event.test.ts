@@ -17,7 +17,12 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { upsertScrapedEvent, writtenEventIds, type UpsertScrapedEventInput } from "./upsert-event";
+import {
+  listedSourceUrls,
+  upsertScrapedEvent,
+  writtenEventIds,
+  type UpsertScrapedEventInput,
+} from "./upsert-event";
 import type { SupabaseAdminClient } from "./supabase-admin";
 
 interface RecordedCall {
@@ -433,5 +438,23 @@ describe("upsertScrapedEvent — which rows a run wrote", () => {
     assert.equal((await upsertScrapedEvent(failedInsert.client, INPUT)).action, "error");
     assert.ok(!writtenEventIds().has("failed-update-uuid"));
     assert.ok(!writtenEventIds().has("failed-insert-uuid"));
+  });
+
+  test("remembers the page a source listed, even when the row it wrote was another one", async () => {
+    // A source that reads one date per event lists the page while writing a
+    // different session of it; the page being listed is what counts then.
+    const url = "https://www.biletix.com/etkinlik/LISTED1/TURKIYE/tr";
+    const { client } = fakeSupabase({ existing: { id: "some-other-session-uuid" } });
+    await upsertScrapedEvent(client, { ...INPUT, source_url: url });
+
+    assert.ok(listedSourceUrls().has(url));
+  });
+
+  test("an event without a link lists no page", async () => {
+    const before = listedSourceUrls().size;
+    const { client } = fakeSupabase({ existing: null });
+    await upsertScrapedEvent(client, { ...INPUT, source_url: null });
+
+    assert.equal(listedSourceUrls().size, before);
   });
 });

@@ -11,6 +11,12 @@
  * remembers the rows it writes): two sources selling the same show share
  * one row, which carries the link of whichever stored it first, and the
  * other one still listing it is enough.
+ *
+ * How much a source's silence says depends on how its scraper reads it.
+ * Where every session is read, a session that was not written is gone.
+ * Where one date is read for each event, it may only be hidden behind an
+ * earlier date of the same event, so nothing is said until the event's
+ * page has left the listing altogether.
  */
 
 /** A stored event, as far as this check needs to know it. */
@@ -26,6 +32,20 @@ export interface JudgedSource {
   name: string;
   /** The hosts its events link to; a subdomain of one counts as that host. */
   hosts: string[];
+  /**
+   * True when a run reads every session the source lists; false when it
+   * reads one date for each event, so that only an event whose page is gone
+   * from the listing can be called withdrawn.
+   */
+  everySession: boolean;
+}
+
+/** What the sources showed in this run (kept by upsert-event.ts). */
+export interface SeenThisRun {
+  /** The rows that were written, by any source. */
+  eventIds: ReadonlySet<string>;
+  /** The event pages that were listed, whichever row they were written to. */
+  sourceUrls: ReadonlySet<string>;
 }
 
 export interface WithdrawnReport {
@@ -57,7 +77,7 @@ const isOn = (host: string, sourceHost: string) => host === sourceHost || host.e
 
 /**
  * Of the `stored` events, those that are still to come, link to one of the
- * `judged` sources and were not `written` this run.
+ * `judged` sources and were not `seen` this run.
  *
  * Only pass in as `judged` the sources that answered in full: a source that
  * could not be reached, crashed or failed to store some of its events has
@@ -65,7 +85,7 @@ const isOn = (host: string, sourceHost: string) => host === sourceHost || host.e
  */
 export function findWithdrawn(
   stored: StoredEvent[],
-  written: ReadonlySet<string>,
+  seen: SeenThisRun,
   judged: JudgedSource[],
   now: Date = new Date(),
 ): WithdrawnReport {
@@ -78,7 +98,10 @@ export function findWithdrawn(
       const host = hostOf(event.source_url);
       return host !== null && source.hosts.some((sourceHost) => isOn(host, sourceHost));
     });
-    const missing = own.filter((event) => !written.has(event.id));
+    const missing = own.filter(
+      (event) =>
+        !seen.eventIds.has(event.id) && (source.everySession || !seen.sourceUrls.has(event.source_url ?? "")),
+    );
 
     if (missing.length > believableMissing(own.length)) {
       report.doubted.push({ source: source.name, missing: missing.length, stored: own.length });

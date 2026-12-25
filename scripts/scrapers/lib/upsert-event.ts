@@ -100,6 +100,7 @@ export type UpsertScrapedEventResult =
   | { action: "error"; error: unknown };
 
 const written = new Set<string>();
+const listed = new Set<string>();
 
 /**
  * The ids of the event rows written so far in this process, by any source.
@@ -110,6 +111,16 @@ const written = new Set<string>();
  */
 export function writtenEventIds(): ReadonlySet<string> {
   return written;
+}
+
+/**
+ * The event pages the sources have listed so far in this process: the
+ * `source_url` of everything handed to upsertScrapedEvent, whichever row it
+ * ended up in. For a source whose scraper stores one date per event, the
+ * page still being listed is all that is known about its other sessions.
+ */
+export function listedSourceUrls(): ReadonlySet<string> {
+  return listed;
 }
 
 /**
@@ -176,6 +187,8 @@ export async function upsertScrapedEvent(
     source_type: "scraped",
     status: "approved",
   };
+
+  if (payload.source_url) listed.add(payload.source_url);
 
   // Manual select-then-insert-or-update on the same (title, start_at) key
   // events_dedup_idx dedupes on — see the file header for why this doesn't

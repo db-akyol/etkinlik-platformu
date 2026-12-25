@@ -35,7 +35,7 @@ import { formatEventDateTime } from "../../lib/format-event";
 import { SourceUnreachableError } from "./lib/fetch-retry";
 import { getSupabaseAdmin, MissingSupabaseConfigError } from "./lib/supabase-admin";
 import type { ScrapeRunResult } from "./lib/types";
-import { writtenEventIds } from "./lib/upsert-event";
+import { listedSourceUrls, writtenEventIds } from "./lib/upsert-event";
 import { findWithdrawn, type JudgedSource, type StoredEvent } from "./lib/withdrawn";
 
 type Parser = () => Promise<ScrapeRunResult>;
@@ -59,23 +59,38 @@ interface RegisteredParser {
    */
   minExpected: number;
   /**
-   * The hosts this source's events link to. Naming them lets its silence
-   * count: an upcoming event stored from one of these hosts that no source
-   * lists any more is reported after the run (lib/withdrawn.ts).
+   * Set this to let the source's silence count: an upcoming event stored
+   * from one of its `hosts` that it lists no more is reported after the
+   * run (lib/withdrawn.ts).
    *
-   * Only for a source whose run reads its whole listing and stores every
-   * row through upsertScrapedEvent. Leave it out when the listing is cut
-   * short (the municipality's page shows its latest entries only), when the
-   * parser updates its rows itself (the match scraper), or when the source
-   * is read somewhere else (the university, from the project owner's
-   * machine).
+   * Only for a source whose run reads its whole listing, fails loudly when
+   * part of it cannot be read, and stores every row through
+   * upsertScrapedEvent. `everySession` says whether that listing has an
+   * entry for every session (biletinial.com) or the scraper stores one date
+   * for each event (biletix.com); in the second case only an event that has
+   * left the listing altogether is reported.
+   *
+   * Leave it out when the listing is cut short (the municipality's page
+   * shows its latest entries only), when the parser updates its rows itself
+   * (the match scraper), or when the source is read somewhere else (the
+   * university, from the project owner's machine).
    */
-  hosts?: string[];
+  judged?: { hosts: string[]; everySession: boolean };
 }
 
 const PARSERS: RegisteredParser[] = [
-  { name: "biletinial.com", run: runBiletinial, minExpected: 10, hosts: ["biletinial.com"] },
-  { name: "biletix.com", run: runBiletix, minExpected: 5, hosts: ["biletix.com"] },
+  {
+    name: "biletinial.com",
+    run: runBiletinial,
+    minExpected: 10,
+    judged: { hosts: ["biletinial.com"], everySession: true },
+  },
+  {
+    name: "biletix.com",
+    run: runBiletix,
+    minExpected: 5,
+    judged: { hosts: ["biletix.com"], everySession: false },
+  },
   // Zero, on purpose: this source genuinely has nothing upcoming much of
   // the time (verified 2026-09-15 — 20 events listed, all of them months
   // past). Its own log line says which of the two situations produced a
@@ -85,7 +100,11 @@ const PARSERS: RegisteredParser[] = [
   // bubilet.ts fetches (43 Konser, 15 Tiyatro, 1 Atölye, 0 Spor that day) —
   // set well below that so an ordinarily-quiet Spor/Atölye day doesn't trip
   // this, but a Cloudflare-bypass or page-structure break still does.
-  { name: "bubilet.com.tr", run: runBubilet, minExpected: 10, hosts: ["bubilet.com.tr"] },
+  // Not judged yet: bubilet_fetch.py skips a category it cannot fetch and
+  // carries on, so a run that looks whole may have missed part of the
+  // listing. Once it says so, this can be judged the way biletix.com is (it
+  // too stores one date for each event).
+  { name: "bubilet.com.tr", run: runBubilet, minExpected: 10 },
   // Zero: between seasons, and in weeks where TFF hasn't dated the next
   // home match yet, nothing upcoming is a correct result.
   { name: "tff.org (Amedspor maçları)", run: runAmedsporTff, minExpected: 0 },
@@ -120,25 +139,24 @@ export function findSilentFailures(
 export function judgedSources(
   runs: {
     name: string;
-    hosts?: string[];
+    judged?: { hosts: string[]; everySession: boolean };
     minExpected: number;
     /** False when the parser crashed or the source could not be reached. */
     answered: boolean;
     summary: ScrapeRunResult;
   }[],
 ): JudgedSource[] {
-  return runs
-    .filter(
-      ({ hosts, minExpected, answered, summary }) =>
-        answered &&
-        hosts !== undefined &&
-        hosts.length > 0 &&
-        summary.errors === 0 &&
-        summary.found > 0 &&
-        summary.found >= minExpected &&
-        summary.upserted > 0,
-    )
-    .map(({ name, hosts }) => ({ name, hosts: hosts! }));
+  return runs.flatMap(({ name, judged, minExpected, answered, summary }) =>
+    answered &&
+    judged !== undefined &&
+    judged.hosts.length > 0 &&
+    summary.errors === 0 &&
+    summary.found > 0 &&
+    summary.found >= minExpected &&
+    summary.upserted > 0
+      ? [{ name, ...judged }]
+      : [],
+  );
 }
 
 /**
@@ -169,7 +187,11 @@ async function reportWithdrawn(judged: JudgedSource[]): Promise<void> {
     return;
   }
 
-  const { withdrawn, doubted } = findWithdrawn(stored, writtenEventIds(), judged);
+  const { withdrawn, doubted } = findWithdrawn(
+    stored,
+    { eventIds: writtenEventIds(), sourceUrls: listedSourceUrls() },
+    judged,
+  );
 
   if (withdrawn.length > 0) {
     console.log("\n=== No longer listed by their source ===");
@@ -300,7 +322,7 @@ async function main() {
     judgedSources(
       PARSERS.map((parser, i) => ({
         name: parser.name,
-        hosts: parser.hosts,
+        judged: parser.judged,
         minExpected: parser.minExpected,
         answered: answered.has(parser),
         summary: results[i].summary,

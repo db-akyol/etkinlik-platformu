@@ -169,22 +169,38 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   eskisini listeden düşürür; scraper yalnızca gördüğünü yazdığı için eski
   seans sitede kalıyordu. 25 Aralık'ta Biletinial'dan gelen 59 yaklaşan
   kaydın 8'i böyleydi (örn. "Pinokyo" 3 Ocak'tan 17 Ocak'a alınmış, ikisi
-  de listeleniyordu). Tarama artık her çalıştırmanın sonunda, hiçbir
-  kaynağın bu çalıştırmada yazmadığı yaklaşan kayıtları sayıp çalıştırmaya
-  uyarı olarak yazıyor ("No longer listed by their source", her satırda
-  kaydın kimliği ve kaynak adresi; `lib/withdrawn.ts`). **Yalnızca
-  rapor: hiçbir kayıt silinmiyor ya da gizlenmiyor**, çalıştırma da
-  başarısız sayılmıyor. Yalnızca listesinin tamamı okunan ve o
-  çalıştırmada hatasız yanıt veren kaynaklar değerlendirilir (Biletinial,
-  Biletix, Bubilet; `run-all.ts`'teki `hosts`); belediye (sayfası yalnızca
-  son kayıtları gösteriyor), TFF (satırlarını kendisi güncelliyor) ve Dicle
-  (başka yerden çekiliyor) değerlendirilmez. Bir kaynağın kayıtlarının
-  dörtte birinden (en az üç) fazlası birden eksikse etkinliklerden değil
-  yanıttan şüphelenilir ve hiçbiri raporlanmaz. İki kaynağın ortak sattığı
-  etkinlik tek satırdır; biri listelemeye devam ediyorsa eksik sayılmaz.
-  Bu kayıtları otomatik kaldırmak proje sahibinin kararı; karar verilirse
-  aynı liste kullanılabilir (silmek, `rejected` yapmaktan iyidir: reddedilen
-  satır kaynak aynı seansı yeniden listelese de geri gelmez).
+  de listeleniyordu); Biletix'in iptal ettiği bir stand-up gösterisi de
+  sitede duruyordu. Tarama artık her çalıştırmanın sonunda, hiçbir
+  kaynağın bu çalıştırmada yazmadığı yaklaşan kayıtları çalıştırmaya uyarı
+  olarak yazıyor ("No longer listed by their source", her satırda kaydın
+  kimliği ve kaynak adresi; `lib/withdrawn.ts`). **Yalnızca rapor: hiçbir
+  kayıt silinmiyor ya da gizlenmiyor**, çalıştırma da başarısız sayılmıyor.
+  Uyarı e-posta göndermez; görmek için çalıştırmanın sayfasına bakmak
+  gerekir.
+  - Yalnızca o çalıştırmada hatasız ve eksiksiz yanıt veren, `run-all.ts`'te
+    `judged` ile işaretli kaynaklar değerlendirilir. **Biletinial** her
+    seansı ayrı listeler: yazılmayan seans raporlanır. **Biletix**'te her
+    etkinliğin tek tarihi saklanır: yalnızca sayfası listeden tamamen
+    çıkmış etkinlik raporlanır (başka güne alınan yakalanmaz).
+  - **Bubilet değerlendirilmez**: `bubilet_fetch.py` çekemediği kategoriyi
+    hata vermeden atlıyor, yani eksiksiz görünen bir çalıştırma listenin
+    bir kısmını kaçırmış olabilir; ayrıca her etkinliğin yalnızca ilk
+    tarihini (`dates[0]`) saklıyor. İlk sürüm Bubilet'i de değerlendirip üç
+    kayıt raporlamıştı; bunlar güvenilir değildi, kural daraltıldı. Bubilet
+    için yapılacak iş: atlanan kategoriyi bildirmek ve bütün tarihleri
+    okumak (o zaman sitede sonraki seanslar da görünür).
+  - Belediye (sayfası yalnızca son kayıtları gösteriyor), TFF (satırlarını
+    kendisi güncelliyor) ve Dicle (başka yerden çekiliyor) da
+    değerlendirilmez.
+  - Bir kaynağın kayıtlarının dörtte birinden (en az üç) fazlası birden
+    eksikse etkinliklerden değil yanıttan şüphelenilir ve hiçbiri
+    raporlanmaz. İki kaynağın ortak sattığı etkinlik tek satırdır; biri
+    listelemeye devam ediyorsa eksik sayılmaz.
+  - Bu kayıtları kaldırmak (elle ya da otomatik) proje sahibinin kararı;
+    karar verilirse aynı liste kullanılabilir. Silmek, `rejected`
+    yapmaktan iyidir: reddedilen satır, kaynak aynı seansı yeniden listelese
+    de geri gelmez. Otomatik kaldırmadan önce "art arda iki çalıştırmada
+    eksik" koşulu eklenmeli (tek seferlik eksik yanıt kayıt sildirmesin).
 - **Ulaşılamayan kaynak bildirimi (2026-12).** Bir kaynağa ağ düzeyinde
   ulaşılamazsa çalıştırma başarısız sayılmıyor; art arda kaç kez olduğu
   sayılıyor ve kalıcı bir kesinti bir kez, sonra haftada bir bildiriliyor
@@ -477,7 +493,7 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
 npx supabase start   # yerel Supabase (Docker Desktop açık olmalı)
 npm run dev          # http://localhost:3000
 
-npm test             # 427 test, ağ ve DB gerektirmez, ~2 sn
+npm test             # 432 test, ağ ve DB gerektirmez, ~2 sn
 npm run typecheck
 npm run lint
 npm run scrape       # bütün scraper'ları çalıştırır (.env.local'deki DB'ye yazar)
