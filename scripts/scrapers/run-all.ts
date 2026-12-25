@@ -31,12 +31,21 @@ import { run as runBiletix } from "./biletix";
 import { run as runBubilet } from "./bubilet";
 import { run as runDicleUniversitesi } from "./dicle-universitesi";
 import { run as runDiyarbakirBelediye } from "./diyarbakir-belediye";
+import { isEventId } from "../../lib/event-id";
 import { formatEventDateTime } from "../../lib/format-event";
 import { SourceUnreachableError } from "./lib/fetch-retry";
-import { getSupabaseAdmin, MissingSupabaseConfigError } from "./lib/supabase-admin";
+import { removeEvents } from "./lib/remove-events";
+import { getSupabaseAdmin, MissingSupabaseConfigError, type SupabaseAdminClient } from "./lib/supabase-admin";
 import type { ScrapeRunResult } from "./lib/types";
 import { listedSourceUrls, writtenEventIds } from "./lib/upsert-event";
-import { findWithdrawn, type JudgedSource, type StoredEvent } from "./lib/withdrawn";
+import {
+  findWithdrawn,
+  HOURS_MISSING_BEFORE_REMOVAL,
+  planRemoval,
+  type JudgedSource,
+  type StoredEvent,
+  type WithdrawnReport,
+} from "./lib/withdrawn";
 
 type Parser = () => Promise<ScrapeRunResult>;
 
@@ -61,7 +70,7 @@ interface RegisteredParser {
   /**
    * Set this to let the source's silence count: an upcoming event stored
    * from one of its `hosts` that it lists no more is reported after the
-   * run (lib/withdrawn.ts).
+   * run, and in time removed (lib/withdrawn.ts).
    *
    * Only for a source whose run reads its whole listing, fails loudly when
    * part of it cannot be read, and stores every row through
@@ -160,22 +169,60 @@ export function judgedSources(
 }
 
 /**
- * Says which upcoming events no source lists any more: shows that were
- * moved to another day or cancelled, and are still on the site for the old
- * one. A report only, as warnings on the run: no row is changed here, and
- * the run does not fail for it.
+ * The event ids named by hand for removal (REMOVE_NOW: the `remove` input of
+ * the workflow), separated by commas or spaces. Whatever is not an event id
+ * is set aside, to be said back rather than silently dropped.
  */
-async function reportWithdrawn(judged: JudgedSource[]): Promise<void> {
-  if (judged.length === 0) return;
+export function namedEventIds(input: string | undefined): { ids: Set<string>; ignored: string[] } {
+  const ids = new Set<string>();
+  const ignored: string[] = [];
+  for (const text of (input ?? "").split(/[\s,]+/).filter(Boolean)) {
+    if (isEventId(text)) ids.add(text.toLowerCase());
+    else ignored.push(text);
+  }
+  return { ids, ignored };
+}
 
+/**
+ * Deals with the upcoming events no source lists any more: shows that were
+ * moved to another day or cancelled, and are still on the site for the old
+ * one.
+ *
+ * They are always reported, as a warning on the run. They are removed when
+ * the run is told to (REMOVE_WITHDRAWN=true, set in the workflow) and two
+ * runs far enough apart have both missed them, or at once when named by
+ * hand (REMOVE_NOW) and missed by this run too: see planRemoval.
+ *
+ * `since` is when each event the previous run reported was first missed.
+ * Hands back the same for the next run, and whether a removal failed.
+ */
+async function handleWithdrawn(
+  judged: JudgedSource[],
+  since: Record<string, string>,
+): Promise<{ since: Record<string, string>; failed: boolean }> {
+  const automatic = process.env.REMOVE_WITHDRAWN === "true";
+  const named = namedEventIds(process.env.REMOVE_NOW);
+  for (const text of named.ignored) console.warn(`Not an event id, so nothing was removed for it: "${text}"`);
+
+  const nothingJudged = { since: {}, failed: false };
+  if (judged.length === 0) {
+    if (named.ids.size > 0) {
+      console.log("::warning::No source could be judged this run, so none of the named events was removed.");
+    }
+    return nothingJudged;
+  }
+
+  let supabase: SupabaseAdminClient;
   let stored: StoredEvent[];
+  const now = new Date();
   try {
-    const { data, error } = await getSupabaseAdmin()
+    supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
       .from("events")
       .select("id, title, start_at, source_url")
       .eq("source_type", "scraped")
       .eq("status", "approved")
-      .gt("start_at", new Date().toISOString())
+      .gt("start_at", now.toISOString())
       .returns<StoredEvent[]>();
     if (error) throw error;
     stored = data ?? [];
@@ -184,25 +231,56 @@ async function reportWithdrawn(judged: JudgedSource[]): Promise<void> {
     if (!(err instanceof MissingSupabaseConfigError)) {
       console.warn("Could not check for events that are no longer listed:", err);
     }
-    return;
+    return nothingJudged;
   }
 
   const { withdrawn, doubted } = findWithdrawn(
     stored,
     { eventIds: writtenEventIds(), sourceUrls: listedSourceUrls() },
     judged,
+    now,
   );
+  const plan = planRemoval(withdrawn, since, now, { automatic, named: named.ids });
 
-  if (withdrawn.length > 0) {
-    console.log("\n=== No longer listed by their source ===");
-    for (const { source, event } of withdrawn) {
-      console.log(
-        `  ${source}: "${event.title}", ${formatEventDateTime(event.start_at)} (${event.id}) ${event.source_url}`,
-      );
+  let removed = new Set<string>();
+  let failed = false;
+  if (plan.remove.length > 0) {
+    const result = await removeEvents(
+      supabase,
+      plan.remove.map(({ event }) => event.id),
+      now,
+    );
+    if ("error" in result) {
+      failed = true;
+      console.error("Could not remove the events that are no longer listed:", result.error);
+    } else {
+      removed = new Set(result.removed);
     }
+  }
+
+  const lineFor = ({ source, event }: WithdrawnReport["withdrawn"][number]) =>
+    `  ${source}: "${event.title}", ${formatEventDateTime(event.start_at)} (${event.id}) ${event.source_url}`;
+  const gone = withdrawn.filter(({ event }) => removed.has(event.id));
+  const left = withdrawn.filter(({ event }) => !removed.has(event.id));
+
+  if (gone.length > 0) {
+    console.log("\n=== Removed: no longer listed by their source ===");
+    for (const item of gone) console.log(lineFor(item));
     console.log(
-      `::warning::${withdrawn.length} upcoming event(s) are still on the site but no longer listed by ` +
-        `their source (moved or cancelled). See "No longer listed by their source" in the log.`,
+      `::notice::Removed ${gone.length} upcoming event(s) that their source no longer lists (moved or cancelled).`,
+    );
+  }
+  if (left.length > 0) {
+    console.log("\n=== No longer listed by their source ===");
+    for (const item of left) console.log(lineFor(item));
+    console.log(
+      `::warning::${left.length} upcoming event(s) are still on the site but no longer listed by their ` +
+        `source (moved or cancelled). ` +
+        (automatic
+          ? `Each is removed once a later run, at least ${HOURS_MISSING_BEFORE_REMOVAL} hours after the ` +
+            `first that missed it, misses it too. `
+          : "") +
+        `See "No longer listed by their source" in the log.`,
     );
   }
   for (const { source, missing, stored: of } of doubted) {
@@ -211,6 +289,17 @@ async function reportWithdrawn(judged: JudgedSource[]): Promise<void> {
         `That is too many to believe, so none of them is reported as gone.`,
     );
   }
+  const refused = [...named.ids].filter((id) => !removed.has(id));
+  if (refused.length > 0 && !failed) {
+    console.log(
+      `::warning::Not removed, because this run did not find them gone (still listed, already ` +
+        `removed, or from a source that was not judged): ${refused.join(", ")}`,
+    );
+  }
+
+  // What is gone needs no count; the rest keep theirs for the next run.
+  const next = Object.fromEntries(Object.entries(plan.since).filter(([id]) => !removed.has(id)));
+  return { since: next, failed };
 }
 
 /**
@@ -250,18 +339,57 @@ export function trackUnreachable(
   return { counts, failing };
 }
 
+/** What one run leaves for the next. */
+export interface ScrapeState {
+  /** How many runs in a row each source has been unreachable, by name. */
+  unreachable: Record<string, number>;
+  /** When each event that is no longer listed was first missed, by id. */
+  withdrawnSince: Record<string, string>;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function entriesOf<T>(value: unknown, keep: (entry: unknown) => entry is T): Record<string, T> {
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter((pair): pair is [string, T] => keep(pair[1])));
+}
+
 /**
- * The counts live in a small JSON file the workflow carries from run to run
- * (SCRAPE_STATE_FILE, see .github/workflows/scrape.yml). Without one — a
- * local run — every run starts from zero.
+ * Reads the state out of the text of its file. Anything missing or
+ * unreadable is an empty state: a count that starts over only delays a
+ * warning or a removal.
  */
-function readUnreachableCounts(file: string | undefined): Record<string, number> {
-  if (!file) return {};
+export function parseScrapeState(text: string | undefined): ScrapeState {
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-    return parsed && typeof parsed === "object" ? (parsed as Record<string, number>) : {};
+    parsed = JSON.parse(text ?? "");
   } catch {
-    return {};
+    parsed = null;
+  }
+  if (!isRecord(parsed)) return { unreachable: {}, withdrawnSince: {} };
+
+  // Until the events that are no longer listed were tracked as well, the
+  // file was the unreachable counts and nothing else.
+  const current = isRecord(parsed.unreachable) || isRecord(parsed.withdrawnSince);
+  return {
+    unreachable: entriesOf(current ? parsed.unreachable : parsed, (entry) => typeof entry === "number"),
+    withdrawnSince: entriesOf(current ? parsed.withdrawnSince : null, (entry) => typeof entry === "string"),
+  };
+}
+
+/**
+ * The state lives in a small JSON file the workflow carries from run to run
+ * (SCRAPE_STATE_FILE, see .github/workflows/scrape.yml). Without one — a
+ * local run — every run starts from nothing, and so never removes an event
+ * on its own: that takes two runs.
+ */
+function readScrapeState(file: string | undefined): ScrapeState {
+  if (!file) return parseScrapeState(undefined);
+  try {
+    return parseScrapeState(readFileSync(file, "utf8"));
+  } catch {
+    return parseScrapeState(undefined);
   }
 }
 
@@ -270,7 +398,7 @@ async function main() {
 
   const results: { summary: ScrapeRunResult; minExpected: number }[] = [];
   const unreachable: string[] = [];
-  // The parsers that returned a summary of their own, for reportWithdrawn.
+  // The parsers that returned a summary of their own, for handleWithdrawn.
   const answered = new Set<RegisteredParser>();
 
   for (const parser of PARSERS) {
@@ -317,8 +445,11 @@ async function main() {
     );
   }
 
+  const stateFile = process.env.SCRAPE_STATE_FILE;
+  const state = readScrapeState(stateFile);
+
   // One result per parser, in the order they ran.
-  await reportWithdrawn(
+  const withdrawn = await handleWithdrawn(
     judgedSources(
       PARSERS.map((parser, i) => ({
         name: parser.name,
@@ -328,6 +459,7 @@ async function main() {
         summary: results[i].summary,
       })),
     ),
+    state.withdrawnSince,
   );
 
   const totalErrors = results.reduce((sum, r) => sum + r.summary.errors, 0);
@@ -338,13 +470,15 @@ async function main() {
     for (const problem of silentFailures) console.error(`  ${problem}`);
   }
 
-  const stateFile = process.env.SCRAPE_STATE_FILE;
   const { counts, failing } = trackUnreachable(
-    readUnreachableCounts(stateFile),
+    state.unreachable,
     unreachable,
     PARSERS.map((parser) => parser.name),
   );
-  if (stateFile) writeFileSync(stateFile, JSON.stringify(counts));
+  if (stateFile) {
+    const next: ScrapeState = { unreachable: counts, withdrawnSince: withdrawn.since };
+    writeFileSync(stateFile, JSON.stringify(next));
+  }
   for (const name of unreachable) {
     // ::warning:: shows on the run's summary page without failing it.
     console.log(
@@ -355,9 +489,12 @@ async function main() {
     console.error(`\nUnreachable for ${UNREACHABLE_RUNS_BEFORE_FAILURE}+ runs in a row: ${failing.join(", ")}`);
   }
 
-  if (totalErrors > 0 || silentFailures.length > 0 || failing.length > 0) {
+  if (totalErrors > 0 || silentFailures.length > 0 || failing.length > 0 || withdrawn.failed) {
     if (totalErrors > 0) {
       console.log(`\n${totalErrors} total error(s) across all parsers.`);
+    }
+    if (withdrawn.failed) {
+      console.log("\nThe events that are no longer listed could not be removed.");
     }
     process.exit(1);
   }

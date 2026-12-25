@@ -13,7 +13,7 @@ yerel bilgisayardan çekilmesi, ulaşılamayan kaynak bildirimi, mekân
 sayfalarının arama açıklamaları, arama etiketlerinin `<head>`'e alınması
 (Google canonical'ı hiç görmüyordu, aşağıya bakın), sitenin Instagram
 hesabına bağlanması, tarama saatinin saat başından kaydırılması ve
-kaynağın listeden çıkardığı seansların raporlanması.
+kaynağın listeden çıkardığı seansların bulunup silinmesi.
 
 ## Tasarım ("Uygulama gibi", 2026-09-27; `main`'de ve canlıda)
 
@@ -171,17 +171,36 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   kaydın 8'i böyleydi (örn. "Pinokyo" 3 Ocak'tan 17 Ocak'a alınmış, ikisi
   de listeleniyordu); Biletix'in iptal ettiği bir stand-up gösterisi de
   sitede duruyordu. Tarama artık her çalıştırmanın sonunda, hiçbir
-  kaynağın bu çalıştırmada yazmadığı yaklaşan kayıtları çalıştırmaya uyarı
-  olarak yazıyor ("No longer listed by their source", her satırda kaydın
-  kimliği ve kaynak adresi; `lib/withdrawn.ts`). **Yalnızca rapor: hiçbir
-  kayıt silinmiyor ya da gizlenmiyor**, çalıştırma da başarısız sayılmıyor.
-  Uyarı e-posta göndermez; görmek için çalıştırmanın sayfasına bakmak
-  gerekir.
-  - Yalnızca o çalıştırmada hatasız ve eksiksiz yanıt veren, `run-all.ts`'te
-    `judged` ile işaretli kaynaklar değerlendirilir. **Biletinial** her
-    seansı ayrı listeler: yazılmayan seans raporlanır. **Biletix**'te her
-    etkinliğin tek tarihi saklanır: yalnızca sayfası listeden tamamen
-    çıkmış etkinlik raporlanır (başka güne alınan yakalanmaz).
+  kaynağın bu çalıştırmada yazmadığı yaklaşan kayıtları buluyor
+  (`lib/withdrawn.ts`), çalıştırmaya uyarı olarak yazıyor ("No longer
+  listed by their source", her satırda kaydın kimliği ve kaynak adresi) ve
+  zamanı gelenleri **siliyor** (proje sahibinin kararı, 2026-12-25).
+  - **Ne zaman silinir:** bir kayıt, aralarında en az 6 saat olan art arda
+    iki çalıştırmada da eksikse (`planRemoval`). Tek seferlik eksik yanıt
+    ya da dakikalar arayla elle başlatılan iki çalıştırma kayıt sildirmez.
+    Arada bir çalıştırma kaydı yeniden görürse ya da kaynağı
+    değerlendiremezse sayım baştan başlar. İlk eksilme zamanları
+    `.scrape-state.json` içinde (`withdrawnSince`) çalıştırmadan
+    çalıştırmaya taşınır; yerel çalıştırmada bu dosya olmadığı için yerelde
+    kendiliğinden silme olmaz.
+  - **Beklemeden silmek:** "Scrape events" iş akışını elle başlatırken
+    `remove` girdisine kayıt kimlikleri yazılır (önceki çalıştırmanın
+    raporundan). Yalnızca o çalıştırmanın da eksik bulduğu kayıtlar
+    silinir; kimlik yazmak tek başına hiçbir şeyi silmez.
+  - **Kapatmak:** `scrape.yml` içindeki `REMOVE_WITHDRAWN: "true"` satırı
+    `"false"` yapılırsa yalnızca raporlamaya dönülür.
+  - **Neden silme, gizleme değil:** `rejected` yapılan satır, kaynak aynı
+    seansı yeniden listelese de geri gelmez (güncelleme `status`'a
+    dokunmaz); silinen satır yeniden yazılır. Silinen kaydın favorileri de
+    silinir (`on delete cascade`). Silme yalnızca hâlâ `scraped`,
+    `approved` ve başlamamış kayıtlara uygulanır (`lib/remove-events.ts`).
+    Silme başarısız olursa çalıştırma kırmızı biter.
+  - **Hangi kaynaklar:** yalnızca o çalıştırmada hatasız ve eksiksiz yanıt
+    veren, `run-all.ts`'te `judged` ile işaretli kaynaklar. **Biletinial**
+    her seansı ayrı listeler: yazılmayan seans eksik sayılır.
+    **Biletix**'te her etkinliğin tek tarihi saklanır: yalnızca sayfası
+    listeden tamamen çıkmış etkinlik eksik sayılır (başka güne alınan
+    yakalanmaz).
   - **Bubilet değerlendirilmez**: `bubilet_fetch.py` çekemediği kategoriyi
     hata vermeden atlıyor, yani eksiksiz görünen bir çalıştırma listenin
     bir kısmını kaçırmış olabilir; ayrıca her etkinliğin yalnızca ilk
@@ -193,14 +212,12 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
     kendisi güncelliyor) ve Dicle (başka yerden çekiliyor) da
     değerlendirilmez.
   - Bir kaynağın kayıtlarının dörtte birinden (en az üç) fazlası birden
-    eksikse etkinliklerden değil yanıttan şüphelenilir ve hiçbiri
-    raporlanmaz. İki kaynağın ortak sattığı etkinlik tek satırdır; biri
+    eksikse etkinliklerden değil yanıttan şüphelenilir; hiçbiri raporlanmaz
+    ve silinmez. İki kaynağın ortak sattığı etkinlik tek satırdır; biri
     listelemeye devam ediyorsa eksik sayılmaz.
-  - Bu kayıtları kaldırmak (elle ya da otomatik) proje sahibinin kararı;
-    karar verilirse aynı liste kullanılabilir. Silmek, `rejected`
-    yapmaktan iyidir: reddedilen satır, kaynak aynı seansı yeniden listelese
-    de geri gelmez. Otomatik kaldırmadan önce "art arda iki çalıştırmada
-    eksik" koşulu eklenmeli (tek seferlik eksik yanıt kayıt sildirmesin).
+  - Uyarılar ve silme bildirimi e-posta göndermez; ne silindiğini görmek
+    için çalıştırmanın sayfasına ("Removed: no longer listed by their
+    source") bakmak gerekir.
 - **Ulaşılamayan kaynak bildirimi (2026-12).** Bir kaynağa ağ düzeyinde
   ulaşılamazsa çalıştırma başarısız sayılmıyor; art arda kaç kez olduğu
   sayılıyor ve kalıcı bir kesinti bir kez, sonra haftada bir bildiriliyor
@@ -493,7 +510,7 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
 npx supabase start   # yerel Supabase (Docker Desktop açık olmalı)
 npm run dev          # http://localhost:3000
 
-npm test             # 432 test, ağ ve DB gerektirmez, ~2 sn
+npm test             # 454 test, ağ ve DB gerektirmez, ~2 sn
 npm run typecheck
 npm run lint
 npm run scrape       # bütün scraper'ları çalıştırır (.env.local'deki DB'ye yazar)

@@ -13,6 +13,8 @@ import test, { describe } from "node:test";
 import {
   findSilentFailures,
   judgedSources,
+  namedEventIds,
+  parseScrapeState,
   trackUnreachable,
   UNREACHABLE_REMINDER_EVERY_RUNS,
   UNREACHABLE_RUNS_BEFORE_FAILURE,
@@ -198,5 +200,76 @@ describe("judgedSources", () => {
       }),
     ]);
     assert.deepEqual(judged.map((source) => source.name), ["biletinial.com", "biletix.com"]);
+  });
+});
+
+describe("parseScrapeState", () => {
+  // The small file the workflow carries from one run to the next.
+  test("reads both parts of the state", () => {
+    const state = parseScrapeState(
+      JSON.stringify({
+        unreachable: { "Dicle Üniversitesi": 28 },
+        withdrawnSince: { "1232ce21-8e83-4f7d-931a-d6a79a1134db": "2026-12-25T21:00:00.000Z" },
+      }),
+    );
+
+    assert.deepEqual(state, {
+      unreachable: { "Dicle Üniversitesi": 28 },
+      withdrawnSince: { "1232ce21-8e83-4f7d-931a-d6a79a1134db": "2026-12-25T21:00:00.000Z" },
+    });
+  });
+
+  test("reads the file an older run left, which held the unreachable counts alone", () => {
+    // Otherwise a source that has been away for weeks would start at zero,
+    // and its weekly reminder with it.
+    assert.deepEqual(parseScrapeState('{"Dicle Üniversitesi":28}'), {
+      unreachable: { "Dicle Üniversitesi": 28 },
+      withdrawnSince: {},
+    });
+  });
+
+  test("starts empty without a file, or from one it cannot read", () => {
+    const empty = { unreachable: {}, withdrawnSince: {} };
+    for (const text of [undefined, "", "not json", "null", "[1,2]", '"text"']) {
+      assert.deepEqual(parseScrapeState(text), empty);
+    }
+  });
+
+  test("drops what is not a count or a time", () => {
+    const state = parseScrapeState(
+      JSON.stringify({
+        unreachable: { biletix: 2, belediye: "often" },
+        withdrawnSince: { "an-event": "2026-12-25T21:00:00.000Z", "another-event": 6 },
+      }),
+    );
+
+    assert.deepEqual(state, {
+      unreachable: { biletix: 2 },
+      withdrawnSince: { "an-event": "2026-12-25T21:00:00.000Z" },
+    });
+  });
+});
+
+describe("namedEventIds", () => {
+  const A = "1232ce21-8e83-4f7d-931a-d6a79a1134db";
+  const B = "ffbff7af-a194-427d-9f68-29106f799ba9";
+
+  test("reads the events named for removal, however they are separated", () => {
+    assert.deepEqual(namedEventIds(`${A}, ${B}`), { ids: new Set([A, B]), ignored: [] });
+    assert.deepEqual(namedEventIds(` ${A}\n${B} `).ids, new Set([A, B]));
+  });
+
+  test("reads an id whatever its case, as the database writes it", () => {
+    assert.deepEqual(namedEventIds(A.toUpperCase()).ids, new Set([A]));
+  });
+
+  test("sets aside whatever is not an event id", () => {
+    assert.deepEqual(namedEventIds(`${A}, all, 1232ce21`), { ids: new Set([A]), ignored: ["all", "1232ce21"] });
+  });
+
+  test("names nothing when nothing is given", () => {
+    for (const input of [undefined, "", "  ", ","]) {
+      assert.deepEqual(namedEventIds(input), { ids: new Set(), ignored: [] });
+    }
   });
 });

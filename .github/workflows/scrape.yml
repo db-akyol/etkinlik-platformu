@@ -10,6 +10,11 @@ name: Scrape events
 # realistic reason to reject a listing. Re-scraping an event an admin DID
 # reject by hand leaves its status alone rather than resurrecting it. See
 # scripts/scrapers/lib/upsert-event.ts (and its tests) for both rules.
+#
+# An upcoming event its source has stopped listing (moved to another day, or
+# cancelled) is reported by every run and removed once two runs at least six
+# hours apart have both missed it. See scripts/scrapers/lib/withdrawn.ts, and
+# REMOVE_WITHDRAWN below for switching the removal off.
 
 on:
   schedule:
@@ -20,7 +25,12 @@ on:
     # days only one of the two ran. An odd minute lowers the odds; nothing
     # here is a promise of the time.
     - cron: "23 6,18 * * *"
-  workflow_dispatch: {} # allow manual triggering from the Actions tab
+  workflow_dispatch: # allow manual triggering from the Actions tab
+    inputs:
+      remove:
+        description: "Event ids to remove at once, if this run too finds their source no longer lists them"
+        required: false
+        default: ""
 
 jobs:
   scrape:
@@ -52,10 +62,12 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r scripts/scrapers/requirements.txt
 
-      # How many runs in a row each source has been unreachable, so one
-      # missed run is tolerated and a lasting outage still fails (see
-      # trackUnreachable in run-all.ts). A cache entry cannot be overwritten,
-      # so each run saves under its own key and restores the newest.
+      # What one run leaves for the next: how many runs in a row each source
+      # has been unreachable, so one missed run is tolerated and a lasting
+      # outage still fails (trackUnreachable in run-all.ts), and since when
+      # each event has gone unlisted (planRemoval in lib/withdrawn.ts). A
+      # cache entry cannot be overwritten, so each run saves under its own
+      # key and restores the newest.
       - name: Restore scrape state
         uses: actions/cache/restore@v6
         with:
@@ -67,6 +79,15 @@ jobs:
         run: npx tsx scripts/scrapers/run-all.ts
         env:
           SCRAPE_STATE_FILE: .scrape-state.json
+          # Removes the events a source has stopped listing, once two runs at
+          # least six hours apart have both missed them. Anything but "true"
+          # goes back to only reporting them on the run.
+          REMOVE_WITHDRAWN: "true"
+          # Ids typed into the "remove" input of a manual run (taken from an
+          # earlier run's report): removed without that wait, and only if
+          # this run misses them too. Passed as a variable, never written
+          # into the command line.
+          REMOVE_NOW: ${{ github.event.inputs.remove }}
           # Optional: a proxy in Turkey, for the one source that only answers
           # from there (see scripts/scrapers/lib/proxy-fetch.ts).
           SCRAPE_TR_PROXY_URL: ${{ secrets.SCRAPE_TR_PROXY_URL }}

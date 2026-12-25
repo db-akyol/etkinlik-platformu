@@ -4,8 +4,10 @@
  * A source that moves a show to another day, or cancels it, simply lists
  * the new session and drops the old one. The scraper stores what it is
  * shown, so the old session stayed on the site beside the new one, for a
- * date nobody could attend. Nothing here changes a row: it only says which
- * rows those are, once every source has run (see run-all.ts).
+ * date nobody could attend. This file says which rows those are, once every
+ * source has run, and which of them have been missing long enough to be
+ * removed; it changes no row itself (run-all.ts does, through
+ * remove-events.ts).
  *
  * "Listed" means written during this run by any source (upsert-event.ts
  * remembers the rows it writes): two sources selling the same show share
@@ -112,4 +114,48 @@ export function findWithdrawn(
 
   report.withdrawn.sort((a, b) => a.event.start_at.localeCompare(b.event.start_at));
   return report;
+}
+
+/**
+ * How long an event must have gone unlisted before it is removed: this many
+ * hours, across two runs. The scheduled runs are half a day apart; two runs
+ * started by hand minutes apart would only see the same hiccup twice.
+ */
+export const HOURS_MISSING_BEFORE_REMOVAL = 6;
+
+/**
+ * Decides which of the events reported as `withdrawn` this run are removed
+ * now. `since` holds, by event id, when each event the previous run reported
+ * was first missed.
+ *
+ * With `automatic`, an event is removed once this run and the one before it
+ * have both missed it and its first miss is HOURS_MISSING_BEFORE_REMOVAL old.
+ * An event in `named` (ids given by hand) is removed without that wait.
+ * Either way only an event this run reports can be removed: a name alone
+ * removes nothing.
+ *
+ * The `since` handed back is for the next run and covers every event
+ * reported now, the ones in `remove` included: drop those once they are
+ * actually gone.
+ */
+export function planRemoval(
+  withdrawn: WithdrawnReport["withdrawn"],
+  since: Readonly<Record<string, string>>,
+  now: Date,
+  ask: { automatic: boolean; named?: ReadonlySet<string> },
+): { remove: WithdrawnReport["withdrawn"]; since: Record<string, string> } {
+  const remove: WithdrawnReport["withdrawn"] = [];
+  const next: Record<string, string> = {};
+
+  for (const reported of withdrawn) {
+    const { id } = reported.event;
+    const firstMissed = Date.parse(since[id] ?? "");
+    const known = !Number.isNaN(firstMissed);
+    next[id] = known ? since[id] : now.toISOString();
+
+    const waitedEnough = known && now.getTime() - firstMissed >= HOURS_MISSING_BEFORE_REMOVAL * 3_600_000;
+    if (ask.named?.has(id) || (ask.automatic && waitedEnough)) remove.push(reported);
+  }
+
+  return { remove, since: next };
 }

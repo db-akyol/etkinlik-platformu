@@ -11,7 +11,13 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { findWithdrawn, type SeenThisRun, type StoredEvent } from "./withdrawn";
+import {
+  findWithdrawn,
+  HOURS_MISSING_BEFORE_REMOVAL,
+  planRemoval,
+  type SeenThisRun,
+  type StoredEvent,
+} from "./withdrawn";
 
 const NOW = new Date("2026-12-25T19:00:00.000Z");
 // Biletinial's listing has an entry for every session; Biletix's scraper
@@ -169,5 +175,108 @@ describe("findWithdrawn", () => {
 
     assert.deepEqual(report.withdrawn, [{ source: "biletinial.com", event: fromBiletinial[0] }]);
     assert.deepEqual(report.doubted, [{ source: "biletix.com", missing: 7, stored: 8 }]);
+  });
+});
+
+describe("planRemoval", () => {
+  // Removing is the one step here that cannot be taken back, so a single run
+  // that misses an event is never enough: a source can answer with part of
+  // its listing once.
+  const HOUR = 3_600_000;
+  const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * HOUR).toISOString();
+  const missed = (title: string, start_at: string) => ({
+    source: "biletinial.com",
+    event: stored(title, start_at, `https://biletinial.com/tr-tr/tiyatro/${title.toLowerCase()}`),
+  });
+
+  test("removes nothing the first time an event is missed, and notes when that was", () => {
+    const pinokyo = missed("Pinokyo", "2027-01-03T10:00:00.000Z");
+
+    const plan = planRemoval([pinokyo], {}, NOW, { automatic: true });
+
+    assert.deepEqual(plan.remove, []);
+    assert.deepEqual(plan.since, { [pinokyo.event.id]: NOW.toISOString() });
+  });
+
+  test("removes an event the next run misses too, once enough hours lie between them", () => {
+    const pinokyo = missed("Pinokyo", "2027-01-03T10:00:00.000Z");
+    const since = { [pinokyo.event.id]: hoursAgo(HOURS_MISSING_BEFORE_REMOVAL) };
+
+    assert.deepEqual(planRemoval([pinokyo], since, NOW, { automatic: true }).remove, [pinokyo]);
+  });
+
+  test("waits when the second run follows too soon, and keeps the time of the first", () => {
+    // Two runs started by hand minutes apart would see the same hiccup twice.
+    const pinokyo = missed("Pinokyo", "2027-01-03T10:00:00.000Z");
+    const since = { [pinokyo.event.id]: hoursAgo(HOURS_MISSING_BEFORE_REMOVAL - 0.1) };
+
+    const plan = planRemoval([pinokyo], since, NOW, { automatic: true });
+
+    assert.deepEqual(plan.remove, []);
+    assert.deepEqual(plan.since, since);
+  });
+
+  test("forgets an event the last run did not miss, so its count starts over", () => {
+    // Listed again, or its source could not be judged: either way the two
+    // misses would no longer be one after the other.
+    const pinokyo = missed("Pinokyo", "2027-01-03T10:00:00.000Z");
+    const earlier = { "listed-again-uuid": hoursAgo(30) };
+
+    const plan = planRemoval([pinokyo], earlier, NOW, { automatic: true });
+
+    assert.deepEqual(plan.remove, []);
+    assert.deepEqual(plan.since, { [pinokyo.event.id]: NOW.toISOString() });
+  });
+
+  test("only keeps count while removing is switched off", () => {
+    const pinokyo = missed("Pinokyo", "2027-01-03T10:00:00.000Z");
+    const since = { [pinokyo.event.id]: hoursAgo(48) };
+
+    const plan = planRemoval([pinokyo], since, NOW, { automatic: false });
+
+    assert.deepEqual(plan.remove, []);
+    assert.deepEqual(plan.since, since);
+  });
+
+  test("removes an event named by hand without waiting, when this run misses it too", () => {
+    const pinokyo = missed("Pinokyo", "2027-01-03T10:00:00.000Z");
+    const other = missed("Duyduk Ki", "2027-01-16T17:30:00.000Z");
+
+    const plan = planRemoval([pinokyo, other], {}, NOW, {
+      automatic: false,
+      named: new Set([pinokyo.event.id]),
+    });
+
+    assert.deepEqual(plan.remove, [pinokyo]);
+  });
+
+  test("never removes a named event that this run did not miss", () => {
+    // Naming an event is not enough: the run has to agree it is gone.
+    const pinokyo = missed("Pinokyo", "2027-01-03T10:00:00.000Z");
+
+    const plan = planRemoval([pinokyo], {}, NOW, { automatic: true, named: new Set(["still-listed-uuid"]) });
+
+    assert.deepEqual(plan.remove, []);
+  });
+
+  test("treats a time it cannot read as a first miss", () => {
+    const pinokyo = missed("Pinokyo", "2027-01-03T10:00:00.000Z");
+
+    const plan = planRemoval([pinokyo], { [pinokyo.event.id]: "yesterday" }, NOW, { automatic: true });
+
+    assert.deepEqual(plan.remove, []);
+    assert.deepEqual(plan.since, { [pinokyo.event.id]: NOW.toISOString() });
+  });
+
+  test("decides for each event on its own", () => {
+    const overdue = missed("Pinokyo", "2027-01-03T10:00:00.000Z");
+    const recent = missed("Duyduk Ki", "2027-01-16T17:30:00.000Z");
+    const fresh = missed("Küçük Prens", "2027-02-21T11:00:00.000Z");
+    const since = { [overdue.event.id]: hoursAgo(13), [recent.event.id]: hoursAgo(1) };
+
+    const plan = planRemoval([overdue, recent, fresh], since, NOW, { automatic: true });
+
+    assert.deepEqual(plan.remove, [overdue]);
+    assert.deepEqual(plan.since, { ...since, [fresh.event.id]: NOW.toISOString() });
   });
 });

@@ -14,8 +14,9 @@ overall project context.
 - `lib/resolve-refs.ts` — resolves venue/category *names* to ids, creating rows as needed.
 - `lib/normalize.ts` — `normalizeText`, `parseIstanbulLocalTime`, `stripDateTimeOffset`, `formatPriceTL`, `normalizeTitleForDedup`/`titlesMatchForDedup`, `istanbulCalendarDate`/`istanbulCalendarDayRangeUtc`/`sameDayCrossSourceMatch`. Read this before touching any date handling or the dedup fallback.
 - `lib/upsert-event.ts` — dedup + upsert into `events`, forcing `source_type: "scraped"` and `status: "approved"`. Matches exact `(title, start_at)` first, falls back to a normalized-title comparison among rows at the same `start_at`, then falls back again to a normalized-title comparison across the whole Istanbul calendar day for rows from a DIFFERENT source (catches two vendors reporting the same event at different clock times, e.g. doors vs. showtime) — read its header before touching dedup behavior.
-- `lib/withdrawn.ts` — finds the stored upcoming events that no source listed in this run: sessions a source moved to another day or cancelled, which stay on the site because the scraper only ever adds what it is shown. `upsert-event.ts` remembers the rows it writes and the pages it is handed for this. A report only; it changes nothing.
-- `run-all.ts` — runs every active parser in sequence, prints a summary, exits non-zero on any error. A parser that throws outright doesn't stop the others. After the parsers it reports the events no longer listed (above) as a warning on the run, for the sources registered as `judged` that answered in full. biletinial.com lists every session, so a session it stops listing is reported; biletix.com is stored one date per event, so only an event that has left its listing altogether is. bubilet.com.tr is not judged yet (its fetch script skips a category it cannot fetch without saying so).
+- `lib/withdrawn.ts` — finds the stored upcoming events that no source listed in this run: sessions a source moved to another day or cancelled, which stay on the site because the scraper only ever adds what it is shown. `upsert-event.ts` remembers the rows it writes and the pages it is handed for this. Also decides when such an event is due for removal (`planRemoval`): once two runs at least six hours apart have both missed it, or at once when it is named by hand and this run misses it too.
+- `lib/remove-events.ts` — the one place a scrape run deletes events: by id, and only while each is still a scraped, published event that has not begun.
+- `run-all.ts` — runs every active parser in sequence, prints a summary, exits non-zero on any error. A parser that throws outright doesn't stop the others. After the parsers it reports the events no longer listed (above) as a warning on the run, for the sources registered as `judged` that answered in full, and removes the ones that are due when `REMOVE_WITHDRAWN=true` (set in the workflow; a local run has no state file, so it never removes on its own). biletinial.com lists every session, so a session it stops listing counts; biletix.com is stored one date per event, so only an event that has left its listing altogether does. bubilet.com.tr is not judged yet (its fetch script skips a category it cannot fetch without saying so).
 
 ### Active parsers
 
@@ -58,6 +59,12 @@ parser's header. Every other parser is plain Node/TypeScript.
 
 In CI: `.github/workflows/scrape.yml` runs `run-all.ts` twice a day and on
 manual dispatch from the Actions tab.
+
+A manual run takes an optional `remove` input: the ids of events to remove at
+once, copied from the "No longer listed by their source" lines of an earlier
+run. Each is removed only if this run, too, finds its source no longer lists
+it; a name alone removes nothing. Without the input, such an event goes on
+its own after two runs at least six hours apart have both missed it.
 
 ## Time handling
 
