@@ -110,9 +110,13 @@ export function calendarStartMonth(eventDays: string[], todayKey: string, select
 /** Returns `gun` if it is a real "YYYY-MM-DD" date, otherwise undefined. */
 export function parseDayParam(gun: string | undefined): string | undefined {
   if (!gun || !/^\d{4}-\d{2}-\d{2}$/.test(gun)) return undefined;
+  const date = new Date(`${gun}T00:00:00Z`);
+  // A day or month no calendar has (2026-12-32, 2026-13-01) is not a date at
+  // all, and asking for it back as text throws.
+  if (Number.isNaN(date.getTime())) return undefined;
   // Round-tripping through Date rejects impossible dates like 2026-02-30,
   // which would otherwise silently match nothing.
-  return new Date(`${gun}T00:00:00Z`).toISOString().slice(0, 10) === gun ? gun : undefined;
+  return date.toISOString().slice(0, 10) === gun ? gun : undefined;
 }
 
 /** Whether `gun` is a real calendar day before `today` (both "YYYY-MM-DD", Istanbul). */

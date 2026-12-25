@@ -73,6 +73,15 @@ describe("parseDayParam", () => {
     assert.equal(parseDayParam("2026-9-26"), undefined);
     assert.equal(parseDayParam("2026-02-30"), undefined);
   });
+
+  test("rejects a day or month no calendar has, instead of failing on it", () => {
+    // Date cannot read these at all: asking it for the day back used to throw,
+    // and the listing answered such an address with an error page.
+    assert.equal(parseDayParam("2026-12-32"), undefined);
+    assert.equal(parseDayParam("2026-13-01"), undefined);
+    assert.equal(parseDayParam("2026-00-10"), undefined);
+    assert.equal(parseDayParam("9999-99-99"), undefined);
+  });
 });
 
 describe("buildListingHref", () => {
@@ -119,6 +128,7 @@ describe("isPastDay", () => {
     assert.equal(isPastDay(undefined, "2026-12-22"), false);
     assert.equal(isPastDay("dun", "2026-12-22"), false);
     assert.equal(isPastDay("2026-02-30", "2026-12-22"), false);
+    assert.equal(isPastDay("2026-12-32", "2026-12-22"), false);
   });
 });
 
