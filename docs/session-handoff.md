@@ -179,7 +179,10 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   iptal ettiği gösteri) kaynakların kendi sayfalarından doğrulandıktan sonra
   `remove` girdisiyle silindi. Beklemeli (kendiliğinden) silme henüz bir
   zamanlanmış çalıştırmada görülmedi; ilk görüldüğünde çalıştırmanın
-  sayfasından kontrol edilmeli.
+  sayfasından kontrol edilmeli. İlk adaylar 25 Aralık gecesi (21:03 UTC)
+  işaretlenen üç Bubilet kaydı: "Jurnal" 19 Şubat, "Karlar Ülkesi Gizemli
+  Orman" ve "Fehim Paşa Konağı" 21 Şubat. En az 6 saat sonraki ilk
+  çalıştırmada silinmeleri beklenir.
   - **Ne zaman silinir:** bir kayıt, aralarında en az 6 saat olan art arda
     iki çalıştırmada da eksikse (`planRemoval`). Tek seferlik eksik yanıt
     ya da dakikalar arayla elle başlatılan iki çalıştırma kayıt sildirmez.
