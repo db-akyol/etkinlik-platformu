@@ -161,9 +161,13 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   kullandığı adla (proje sahibinin kararı): kartlar, sayfa başlıkları,
   yapısal veri ve gönderiler bu adı gösterir, arama iki adla da bulur
   (`matchesSearch`, `lib/event-filters.ts`). Etkinliğin kendi sayfasındaki
-  "Mekan" satırı ise mekânı kaynağın yazdığı gibi gösterir (hangi salon,
-  hangi sahne olduğu orada yazar); belediyenin adı bu yüzden dört etkinlik
-  sayfasında hâlâ görünüyor ("Sırada ne var", 10. madde). Bir yazım başka
+  "Mekan" satırı mekânı kaynağın yazdığı gibi gösterir (hangi salon, hangi
+  sahne olduğu orada yazar); yalnızca başka bir ad ya da yazım hatası
+  taşıyan yazımlarda mekânın adını gösterir (`KNOWN_VENUES`'ta `replaced`
+  işaretli anahtarlar: `cand-amed`, `candamed`, `moderm`;
+  `eventPageVenueName`). İşaretli anahtar tabloda mekânın kendi
+  anahtarından önce durur, yoksa iki adı birden taşıyan yazım
+  ("ÇANDAMED/SEZAİ KARAKOÇ …") olduğu gibi görünür. Bir yazım başka
   sayfaya katılınca eski adresi boşta kalır; bilinen bir mekânın anahtarını
   taşıyan eski adres o mekânın sayfasına 308 ile yönlenir
   (`movedVenueSlug`, `middleware.ts`; sayfa kendisi yönlendiremez, aşağıda
@@ -640,7 +644,7 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
 npx supabase start   # yerel Supabase (Docker Desktop açık olmalı)
 npm run dev          # http://localhost:3000
 
-npm test             # 527 test, ağ ve DB gerektirmez, ~2 sn
+npm test             # 532 test, ağ ve DB gerektirmez, ~2 sn
 npm run typecheck
 npm run lint
 npm run scrape       # bütün scraper'ları çalıştırır (.env.local'deki DB'ye yazar)
@@ -716,15 +720,7 @@ sürece admin olmazlar.
    tazelenmiyor ve haftada bir hata e-postası geliyor.
 9. Taramanın saati önemliyse iş akışını dışarıdan tetiklemek: saat başından
    kaydırmak (06:23 ve 18:23 UTC) gecikmeyi azaltmadı.
-10. Etkinlik sayfasındaki "Mekan" satırında da mekânın adını göstermek.
-    Satır mekânı kaynağın yazdığı gibi gösteriyor; çoğu yazımda işe yarıyor
-    (hangi salon, hangi sahne), ama dört etkinlik sayfasında belediyenin adı
-    hâlâ görünüyor: ikisinde "Çand Amed Kültür ve Kongre Merkezi", ikisinde
-    bir satıcının "ÇANDAMED/SEZAİ KARAKOÇ KÜLTÜR VE KONGRE MERKEZİ" yazımı.
-    Düşünülen çözüm: başka bir ad ya da yazım hatası taşıyan anahtarlar
-    (`cand-amed`, `candamed`, `moderm`) `KNOWN_VENUES`'ta işaretlenir ve
-    tabloda `sezai-karakoc`'tan önce gelir; etkinlik sayfası (satır ve
-    harita işareti) bu yazımlarda mekânın adını, ötekilerde kaynağın
-    yazdığını gösterir. Önce test (`lib/venue-pages.test.ts`). Proje
-    sahibine sorulacak: Sezai Karakoç sayfasında belediyenin adını küçük
-    bir satırla anmak (o adla arayan da sayfayı bulsun diye).
+10. Proje sahibinin kararını bekleyen: Sezai Karakoç sayfasında belediyenin
+    adını ("Çand Amed Kültür ve Kongre Merkezi") küçük bir satırla anmak.
+    Site bu adı artık hiçbir sayfada göstermiyor; o adla arayan sayfayı
+    bulamaz.
