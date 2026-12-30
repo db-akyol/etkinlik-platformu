@@ -156,7 +156,15 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   sütunu yok, mekân adından türetiliyor (`lib/venue-pages.ts`): şehir ön eki
   atılır, DT/KKM açılır; kaynakların çok farklı yazdığı büyük mekânlar
   `KNOWN_VENUES` ile tek sayfada toplanır (Sezai Karakoç dört ayrı yazımla
-  geliyordu). Yaklaşan etkinliği olmayan mekân `noindex` ve sitemap dışı.
+  geliyordu). Belediyenin aynı binaya verdiği ad ("Çand Amed Kültür ve
+  Kongre Merkezi") 30 Aralık'tan beri Sezai Karakoç sayfasında, satıcıların
+  kullandığı adla (proje sahibinin kararı): kartlar, etkinlik sayfaları ve
+  gönderiler de bu adı gösterir, arama iki adla da bulur (`matchesSearch`,
+  `lib/event-filters.ts`). Bir yazım başka sayfaya katılınca eski adresi
+  boşta kalır; bilinen bir mekânın anahtarını taşıyan eski adres o mekânın
+  sayfasına 308 ile yönlenir (`movedVenueSlug`, `middleware.ts`; sayfa
+  kendisi yönlendiremez, aşağıda "404 değil 200"). Yaklaşan etkinliği
+  olmayan mekân `noindex` ve sitemap dışı.
   Sayfa altına site bağlantıları (footer) eklendi. Konser/tiyatro başlıkları
   içinde bulunulan ayı taşıyor (`{ay}`, `lib/category-pages.ts`).
 - **Dicle Üniversitesi (2026-12-08)** — `scripts/scrapers/dicle-universitesi.ts`,
@@ -614,11 +622,6 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
   editörü ile, diğer migration'larda olduğu gibi) — yoksa görsel yükleme
   adımı başarısız olur. Detay:
   `docs/design/instagram-assisted-entry.md`.
-- **Aynı bina, iki mekân sayfası.** Belediye kendi kültür ve kongre
-  merkezine "Çand Amed", bilet satıcıları "Sezai Karakoç" diyor; iki ad iki
-  ayrı mekân sayfası oluşturuyor (30 Aralık'ta 2 ve 41 etkinlik).
-  `KNOWN_VENUES` ile tek sayfada toplanabilir, ama hangi adın görüneceği
-  bir adlandırma kararı: proje sahibine bırakıldı.
 - **Web push bildirimleri yok** (plan.md Faz 1'de var, ertelendi).
 - `.env.local` yerel Supabase'i (`127.0.0.1:54321`) gösteriyor. Scraper'ları
   elle çalıştırırsanız **yerel** DB'ye yazarlar. Dikkat: env değişkenlerini
@@ -633,7 +636,7 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
 npx supabase start   # yerel Supabase (Docker Desktop açık olmalı)
 npm run dev          # http://localhost:3000
 
-npm test             # 514 test, ağ ve DB gerektirmez, ~2 sn
+npm test             # 527 test, ağ ve DB gerektirmez, ~2 sn
 npm run typecheck
 npm run lint
 npm run scrape       # bütün scraper'ları çalıştırır (.env.local'deki DB'ye yazar)
