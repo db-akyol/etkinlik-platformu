@@ -21,7 +21,7 @@ import { PASSO_URL, TFF_MATCH_URL_PREFIX } from "@/lib/amedspor";
 import { getSiteUrl } from "@/lib/site-url";
 import { getApprovedEvent as getCachedApprovedEvent, settle } from "@/lib/public-data";
 import { createClient } from "@/lib/supabase/server";
-import { venueSlug } from "@/lib/venue-pages";
+import { eventPageVenueName, venueSlug } from "@/lib/venue-pages";
 import type { EventRow } from "@/lib/supabase/types";
 
 // Event content here comes from the scraper cron (writes directly to
@@ -262,7 +262,7 @@ export default async function EventDetailPage({
                 <dt className="text-[13px] font-semibold text-muted">Mekan</dt>
                 <dd className="mt-0.5 font-semibold">
                   <Link href={`/mekan/${venueSlug(event.venue.name)}`} className="underline-offset-4 hover:underline">
-                    {event.venue.name}
+                    {eventPageVenueName(event.venue.name)}
                   </Link>
                 </dd>
                 {event.venue.address && <dd className="text-sm text-muted">{event.venue.address}</dd>}
@@ -349,7 +349,7 @@ export default async function EventDetailPage({
                   id: event.id,
                   lat: event.venue.lat,
                   lng: event.venue.lng,
-                  title: event.venue.name,
+                  title: eventPageVenueName(event.venue.name),
                 },
               ]}
               className="h-64 w-full rounded-2xl"

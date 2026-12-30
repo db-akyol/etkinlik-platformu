@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { groupVenues, movedVenueSlug, venueDisplayName, venueSlug } from "./venue-pages";
+import { eventPageVenueName, groupVenues, movedVenueSlug, venueDisplayName, venueSlug } from "./venue-pages";
 
 describe("venueSlug", () => {
   test("folds Turkish letters", () => {
@@ -137,6 +137,47 @@ describe("the main hall under the municipality's name", () => {
     assert.equal(groups.length, 1);
     assert.equal(groups[0].name, hall);
     assert.deepEqual(groups[0].venues.map((v) => v.id), ["a", "b"]);
+  });
+});
+
+// An event's own page names its venue the way the source wrote it. That says
+// more than the venue page's name does: which hall of the main hall, which
+// stage of the theatre, and for the city theatre's stage, which building it
+// is in. A spelling that is only another name for the venue, or a
+// misspelling of it, says nothing more, and is shown as the venue's name.
+describe("eventPageVenueName", () => {
+  const hall = "Sezai Karakoç Kültür ve Kongre Merkezi";
+
+  test("keeps the source's wording where it names a hall or a stage", () => {
+    const names = [
+      "Diyarbakır Sezai Karakoç Kültür Merkezi-Küçük Salon",
+      "Sezai Karakoç Kültür Merkezi - Mehmet Emin Yalçınkaya Sahnesi",
+      "Çand Amed Kültür ve Kongre Merkezi - Mehmet Emin Yalçınkaya Sahnesi",
+      "Cahit Sıtkı Tarancı K M Orhan Asena Sahnesi",
+      "Cahit Sıtkı Tarancı Kültür Merkezi Koro Salonu",
+      "Kayapınar Sahnesi Fuaye",
+      "Oda Tiyatrosu DT Genç Sahne",
+    ];
+    for (const name of names) assert.equal(eventPageVenueName(name), name, name);
+  });
+
+  test("keeps the source's wording for a venue it has nothing on", () => {
+    assert.equal(eventPageVenueName("Babel Terrace"), "Babel Terrace");
+    assert.equal(eventPageVenueName("Diyarbakır Stadyumu"), "Diyarbakır Stadyumu");
+  });
+
+  test("names the main hall where the source wrote the municipality's name for it", () => {
+    assert.equal(eventPageVenueName("Çand Amed Kültür ve Kongre Merkezi"), hall);
+    assert.equal(eventPageVenueName("Çandamed Kongre Merkezi"), hall);
+  });
+
+  test("names the main hall where the source wrote both names", () => {
+    assert.equal(eventPageVenueName("ÇANDAMED/SEZAİ KARAKOÇ KÜLTÜR VE KONGRE MERKEZİ"), hall);
+    assert.equal(eventPageVenueName("Çand Amed / Sezai Karakoç Kültür ve Kongre Merkezi"), hall);
+  });
+
+  test("names a misspelt venue rightly", () => {
+    assert.equal(eventPageVenueName("Moderm Sanat Merkezi"), "Mordem Sanat Merkezi");
   });
 });
 

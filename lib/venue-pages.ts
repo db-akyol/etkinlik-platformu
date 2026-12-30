@@ -32,28 +32,37 @@ function slugify(input: string): string {
  * city's main hall arrives as "Sezai Karakoç KKM", "… Kongre ve Kültür
  * Merkezi", "ÇANDAMED/SEZAİ KARAKOÇ … MERKEZİ", under the municipality's
  * name for it and with a stage name appended — five pages for the venue
- * people search for most. A name
- * containing `key` (compared slugified) belongs to `name`; the first entry
- * that fits wins, so a stage inside a hall is listed before the hall. Add an
- * entry only when the spellings are certainly one place.
+ * people search for most. A name containing `key` (compared slugified)
+ * belongs to `name`; the first entry that fits wins, so a stage inside a
+ * hall is listed before the hall. Add an entry only when the spellings are
+ * certainly one place.
+ *
+ * `replaced` marks a key that is another name for the venue, or a
+ * misspelling of it: nothing a visitor should read. An event's page, which
+ * otherwise names its venue the way the source wrote it, shows the venue's
+ * name for such a spelling (see eventPageVenueName). These keys are listed
+ * before the venue's own, so that a spelling with both in it counts too.
  */
-const KNOWN_VENUES: { key: string; name: string }[] = [
+type KnownVenue = { key: string; name: string; replaced?: true };
+
+const KNOWN_VENUES: KnownVenue[] = [
   // The city theatre's stage, inside the main hall and named with it
   // ("Sezai Karakoç Kültür Merkezi - Mehmet Emin Yalçınkaya Sahnesi"), so it
-  // has to come before the hall's entry. Only the theatre's own productions
-  // play there; the touring shows are in the hall around it.
+  // has to come before the hall's entries. Only the theatre's own
+  // productions play there; the touring shows are in the hall around it.
   { key: "mehmet-emin-yalcinkaya", name: "Büyükşehir Belediyesi Şehir Tiyatrosu" },
+  // The municipality's own name for the main hall, on its event pages:
+  // "Çand Amed Kültür ve Kongre Merkezi"; one seller writes both names,
+  // "ÇANDAMED/SEZAİ KARAKOÇ …". It had a page of its own beside the hall's;
+  // the hall keeps the name the ticket sellers use, which is the one people
+  // search for (the project owner's choice, 2026-12-30).
+  { key: "cand-amed", name: "Sezai Karakoç Kültür ve Kongre Merkezi", replaced: true },
+  { key: "candamed", name: "Sezai Karakoç Kültür ve Kongre Merkezi", replaced: true },
   { key: "sezai-karakoc", name: "Sezai Karakoç Kültür ve Kongre Merkezi" },
-  // The municipality's own name for that building, on its event pages:
-  // "Çand Amed Kültür ve Kongre Merkezi". It had a page of its own beside
-  // the hall's; the hall's page keeps the name the ticket sellers use, which
-  // is the one people search for (the project owner's choice, 2026-12-30).
-  { key: "cand-amed", name: "Sezai Karakoç Kültür ve Kongre Merkezi" },
-  { key: "candamed", name: "Sezai Karakoç Kültür ve Kongre Merkezi" },
   { key: "holly-stone", name: "Holly Stone Performance Hall" },
-  { key: "mordem", name: "Mordem Sanat Merkezi" },
   // Misspelt on one of the ticket seller's event pages.
-  { key: "moderm", name: "Mordem Sanat Merkezi" },
+  { key: "moderm", name: "Mordem Sanat Merkezi", replaced: true },
+  { key: "mordem", name: "Mordem Sanat Merkezi" },
   // The state theatre's three stages, as the ticket seller's event pages
   // name them. The main one is inside the Cahit Sıtkı Tarancı centre and is
   // what the city calls "Devlet Tiyatrosu": it stays on the theatre's page,
@@ -71,10 +80,14 @@ const KNOWN_VENUES: { key: string; name: string }[] = [
   { key: "dicle-uni", name: "Dicle Üniversitesi" },
 ];
 
+function knownVenue(name: string): KnownVenue | undefined {
+  const folded = slugify(name);
+  return KNOWN_VENUES.find((venue) => folded.includes(venue.key));
+}
+
 /** The name a venue page is titled with: abbreviations spelled out, the redundant city prefix dropped. */
 export function venueDisplayName(name: string): string {
-  const folded = slugify(name);
-  const known = KNOWN_VENUES.find((venue) => folded.includes(venue.key));
+  const known = knownVenue(name);
   if (known) return known.name;
 
   // Shorten first: "Diyarbakır DT" must keep its city (it IS the name)
@@ -86,6 +99,18 @@ export function venueDisplayName(name: string): string {
 
 export function venueSlug(name: string): string {
   return slugify(venueDisplayName(name));
+}
+
+/**
+ * The venue as an event's own page names it: the way its source wrote it.
+ * That says more than the venue page's name does: which hall of the main
+ * hall, which stage of the theatre, and for the city theatre's stage, which
+ * building it is in. A spelling that is only another name for the venue, or
+ * a misspelling of it, says nothing more: the venue's name is shown instead.
+ */
+export function eventPageVenueName(name: string): string {
+  const known = knownVenue(name);
+  return known?.replaced ? known.name : name;
 }
 
 /**
