@@ -158,13 +158,17 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   `KNOWN_VENUES` ile tek sayfada toplanır (Sezai Karakoç dört ayrı yazımla
   geliyordu). Belediyenin aynı binaya verdiği ad ("Çand Amed Kültür ve
   Kongre Merkezi") 30 Aralık'tan beri Sezai Karakoç sayfasında, satıcıların
-  kullandığı adla (proje sahibinin kararı): kartlar, etkinlik sayfaları ve
-  gönderiler de bu adı gösterir, arama iki adla da bulur (`matchesSearch`,
-  `lib/event-filters.ts`). Bir yazım başka sayfaya katılınca eski adresi
-  boşta kalır; bilinen bir mekânın anahtarını taşıyan eski adres o mekânın
-  sayfasına 308 ile yönlenir (`movedVenueSlug`, `middleware.ts`; sayfa
-  kendisi yönlendiremez, aşağıda "404 değil 200"). Yaklaşan etkinliği
-  olmayan mekân `noindex` ve sitemap dışı.
+  kullandığı adla (proje sahibinin kararı): kartlar, sayfa başlıkları,
+  yapısal veri ve gönderiler bu adı gösterir, arama iki adla da bulur
+  (`matchesSearch`, `lib/event-filters.ts`). Etkinliğin kendi sayfasındaki
+  "Mekan" satırı ise mekânı kaynağın yazdığı gibi gösterir (hangi salon,
+  hangi sahne olduğu orada yazar); belediyenin adı bu yüzden dört etkinlik
+  sayfasında hâlâ görünüyor ("Sırada ne var", 10. madde). Bir yazım başka
+  sayfaya katılınca eski adresi boşta kalır; bilinen bir mekânın anahtarını
+  taşıyan eski adres o mekânın sayfasına 308 ile yönlenir
+  (`movedVenueSlug`, `middleware.ts`; sayfa kendisi yönlendiremez, aşağıda
+  "404 değil 200"). Yaklaşan etkinliği olmayan mekân `noindex` ve sitemap
+  dışı.
   Sayfa altına site bağlantıları (footer) eklendi. Konser/tiyatro başlıkları
   içinde bulunulan ayı taşıyor (`{ay}`, `lib/category-pages.ts`).
 - **Dicle Üniversitesi (2026-12-08)** — `scripts/scrapers/dicle-universitesi.ts`,
@@ -712,3 +716,15 @@ sürece admin olmazlar.
    tazelenmiyor ve haftada bir hata e-postası geliyor.
 9. Taramanın saati önemliyse iş akışını dışarıdan tetiklemek: saat başından
    kaydırmak (06:23 ve 18:23 UTC) gecikmeyi azaltmadı.
+10. Etkinlik sayfasındaki "Mekan" satırında da mekânın adını göstermek.
+    Satır mekânı kaynağın yazdığı gibi gösteriyor; çoğu yazımda işe yarıyor
+    (hangi salon, hangi sahne), ama dört etkinlik sayfasında belediyenin adı
+    hâlâ görünüyor: ikisinde "Çand Amed Kültür ve Kongre Merkezi", ikisinde
+    bir satıcının "ÇANDAMED/SEZAİ KARAKOÇ KÜLTÜR VE KONGRE MERKEZİ" yazımı.
+    Düşünülen çözüm: başka bir ad ya da yazım hatası taşıyan anahtarlar
+    (`cand-amed`, `candamed`, `moderm`) `KNOWN_VENUES`'ta işaretlenir ve
+    tabloda `sezai-karakoc`'tan önce gelir; etkinlik sayfası (satır ve
+    harita işareti) bu yazımlarda mekânın adını, ötekilerde kaynağın
+    yazdığını gösterir. Önce test (`lib/venue-pages.test.ts`). Proje
+    sahibine sorulacak: Sezai Karakoç sayfasında belediyenin adını küçük
+    bir satırla anmak (o adla arayan da sayfayı bulsun diye).
