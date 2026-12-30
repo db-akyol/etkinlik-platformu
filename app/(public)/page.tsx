@@ -53,7 +53,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
         // question than "what's on".
         banner={!params.q && !params.gun && !params.fiyat ? <AmedsporBanner /> : undefined}
         heading="Diyarbakır etkinlikleri"
-        intro="Diyarbakır'daki konser, tiyatro, stand-up ve çocuk etkinlikleri tek yerde. Liste Biletinial, Biletix, Bubilet ve Büyükşehir Belediyesi'nden günde iki kez güncellenir."
       />
     </>
   );

@@ -52,7 +52,8 @@ export function parseListingParams(raw: SearchParams): ListingParams {
 /**
  * The event listing — calendar, filters and the card grid — shared by the
  * home page and the category pages (app/(public)/kategori/[slug]). Those
- * differ only in `params.kategori` and the heading and intro they pass.
+ * differ only in `params.kategori`, the heading and the intro: a category
+ * page passes one, the home page none.
  */
 export default async function EventListing({
   params,
@@ -66,7 +67,7 @@ export default async function EventListing({
   /** The H1 when no single day is selected. */
   heading: string;
   /** One sentence under the heading, shown on the unfiltered view. */
-  intro: string;
+  intro?: string;
 }) {
   const { q, kategori, gun, fiyat } = params;
   // The category isn't a filter to clear: on a category page it is the page.
@@ -255,9 +256,9 @@ export default async function EventListing({
             </nav>
           </div>
 
-          {!gun && !q && !fiyat && (
-            // The one paragraph of plain text on the page: tells a first-time
-            // visitor (and a search engine) what this list is.
+          {intro && !gun && !q && !fiyat && (
+            // The one paragraph of plain text on a category page: tells a
+            // first-time visitor (and a search engine) what this list is.
             <p className="-mt-3 mb-6 max-w-2xl text-sm text-muted">{intro}</p>
           )}
 
