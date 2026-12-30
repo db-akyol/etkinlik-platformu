@@ -43,6 +43,68 @@ describe("known venues", () => {
   });
 });
 
+// The ticket seller's event pages name the hall (see sessionVenue in
+// scripts/scrapers/biletinial.ts), and the state theatre has three.
+describe("the state theatre's stages", () => {
+  test("its main stage stays on the theatre's own page", () => {
+    // Inside the Cahit Sıtkı Tarancı centre, and what the city calls "Devlet Tiyatrosu".
+    assert.equal(venueDisplayName("Cahit Sıtkı Tarancı K M Orhan Asena Sahnesi"), "Diyarbakır Devlet Tiyatrosu");
+    assert.equal(venueSlug("Cahit Sıtkı Tarancı K M Orhan Asena Sahnesi"), venueSlug("Diyarbakır DT"));
+  });
+
+  test("spelled out by another seller, it is still the one theatre", () => {
+    // Seen live 2026-12-30: /mekan/devlet-tiyatrosu held two performances of a
+    // play whose other dates were on /mekan/diyarbakir-devlet-tiyatrosu.
+    assert.equal(venueDisplayName("Diyarbakır Devlet Tiyatrosu"), "Diyarbakır Devlet Tiyatrosu");
+    assert.equal(venueSlug("Diyarbakır Devlet Tiyatrosu"), venueSlug("Diyarbakır DT"));
+  });
+
+  test("the other halls of that centre stay on the centre's page", () => {
+    assert.equal(venueDisplayName("Cahit Sıtkı Tarancı KSM KoroSalonu"), "Cahit Sıtkı Tarancı Kültür Merkezi");
+    assert.equal(
+      venueDisplayName("Diyarbakır DT Cahit Sıtkı Tarancı  Kültür Merkezi"),
+      "Cahit Sıtkı Tarancı Kültür Merkezi",
+    );
+  });
+
+  test("its stage in Kayapınar is a place of its own, foyer included", () => {
+    assert.equal(venueDisplayName("Kayapınar Sahnesi"), "Devlet Tiyatrosu Kayapınar Sahnesi");
+    assert.equal(venueSlug("Kayapınar Sahnesi Fuaye"), venueSlug("Kayapınar Sahnesi"));
+    assert.notEqual(venueSlug("Kayapınar Sahnesi"), venueSlug("Diyarbakır DT"));
+  });
+
+  test("its chamber stage is named as the theatre's", () => {
+    // Arrives as "Oda Tiyatrosu DT Genç Sahne": spelled out word for word that
+    // read "Oda Tiyatrosu Devlet Tiyatrosu Genç Sahne".
+    assert.equal(venueDisplayName("Oda Tiyatrosu DT Genç Sahne"), "Devlet Tiyatrosu Oda Tiyatrosu");
+  });
+});
+
+// Only the city theatre's own productions play on this stage (50 and 75 TL,
+// the same plays the municipality lists as its theatre's); the touring shows
+// are in the main hall around it.
+describe("the city theatre's stage", () => {
+  test("stays on the city theatre's page, though it is inside the main hall", () => {
+    const stage = "Sezai Karakoç Kültür Merkezi - Mehmet Emin Yalçınkaya Sahnesi";
+    assert.equal(venueDisplayName(stage), "Büyükşehir Belediyesi Şehir Tiyatrosu");
+    assert.equal(venueSlug(stage), venueSlug("Diyarbakır Büyükşehir Belediyesi Şehir Tiyatrosu"));
+  });
+});
+
+describe("spellings the event pages bring", () => {
+  test("a hall of the main hall is the main hall", () => {
+    const hall = "Sezai Karakoç Kültür ve Kongre Merkezi";
+    assert.equal(venueDisplayName("Diyarbakır Sezai Karakoç Kültür Merkezi-Küçük Salon"), hall);
+    assert.equal(venueDisplayName("Diyarbakır Sezai Karakoç Kültür ve KM"), hall);
+    assert.equal(venueDisplayName("Diyarbakır Sezai Karakoç KM Küçük Salon"), hall);
+  });
+
+  test("a misspelt Mordem is Mordem", () => {
+    assert.equal(venueDisplayName("Moderm Sanat Merkezi"), "Mordem Sanat Merkezi");
+    assert.equal(venueSlug("Moderm Sanat Merkezi"), venueSlug("Kayapınar Mordem Sanat Merkezi"));
+  });
+});
+
 describe("groupVenues", () => {
   test("merges rows with one slug under the fullest name", () => {
     const groups = groupVenues([

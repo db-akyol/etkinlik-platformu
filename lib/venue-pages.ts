@@ -32,13 +32,32 @@ function slugify(input: string): string {
  * city's main hall arrives as "Sezai Karakoç KKM", "… Kongre ve Kültür
  * Merkezi", "ÇANDAMED/SEZAİ KARAKOÇ … MERKEZİ" and with a stage name
  * appended — four pages for the venue people search for most. A name
- * containing `key` (compared slugified) belongs to `name`. Add an entry only
- * when the spellings are certainly one place.
+ * containing `key` (compared slugified) belongs to `name`; the first entry
+ * that fits wins, so a stage inside a hall is listed before the hall. Add an
+ * entry only when the spellings are certainly one place.
  */
 const KNOWN_VENUES: { key: string; name: string }[] = [
+  // The city theatre's stage, inside the main hall and named with it
+  // ("Sezai Karakoç Kültür Merkezi - Mehmet Emin Yalçınkaya Sahnesi"), so it
+  // has to come before the hall's entry. Only the theatre's own productions
+  // play there; the touring shows are in the hall around it.
+  { key: "mehmet-emin-yalcinkaya", name: "Büyükşehir Belediyesi Şehir Tiyatrosu" },
   { key: "sezai-karakoc", name: "Sezai Karakoç Kültür ve Kongre Merkezi" },
   { key: "holly-stone", name: "Holly Stone Performance Hall" },
   { key: "mordem", name: "Mordem Sanat Merkezi" },
+  // Misspelt on one of the ticket seller's event pages.
+  { key: "moderm", name: "Mordem Sanat Merkezi" },
+  // The state theatre's three stages, as the ticket seller's event pages
+  // name them. The main one is inside the Cahit Sıtkı Tarancı centre and is
+  // what the city calls "Devlet Tiyatrosu": it stays on the theatre's page,
+  // so it has to come before the centre's own entry. The one in Kayapınar is
+  // in another district and must not read as the same place.
+  { key: "orhan-asena", name: "Diyarbakır Devlet Tiyatrosu" },
+  { key: "kayapinar-sahnesi", name: "Devlet Tiyatrosu Kayapınar Sahnesi" },
+  { key: "oda-tiyatrosu-dt", name: "Devlet Tiyatrosu Oda Tiyatrosu" },
+  // Spelled out in full by another seller, the city prefix was dropped and
+  // the theatre had a second page, /mekan/devlet-tiyatrosu.
+  { key: "diyarbakir-devlet-tiyatrosu", name: "Diyarbakır Devlet Tiyatrosu" },
   // Arrives as "Cahit Sıtkı", "DT Cahit Sıtkı Tarancı Kültür Merkezi" and with a hall name appended.
   { key: "cahit-sitki", name: "Cahit Sıtkı Tarancı Kültür Merkezi" },
   // Every faculty hall and campus stage: one page for the university.

@@ -102,11 +102,35 @@ interface BiletinialOffer {
   price?: number;
   priceCurrency?: string;
 }
-interface BiletinialLdEvent {
+export interface BiletinialLdEvent {
   description?: string;
   startDate?: string;
   endDate?: string;
   offers?: BiletinialOffer;
+  location?: { name?: unknown } | null;
+}
+
+/**
+ * The hall a session is held in.
+ *
+ * The listing's `mekan` is the name the seller files the event under, which
+ * is often not a place: a circus and a touring comedy came under "Diyarbakır
+ * Büyükşehir Belediyesi Şehir Tiyatrosu", a choir's concert under the
+ * choir's name, the state theatre's plays in Kayapınar under "Diyarbakır
+ * DT" (2026-12-30: 56 of 72 sessions named differently). The event's own
+ * page names the hall for each session, so that is taken when the page has
+ * the session; the listing's name stays the fallback.
+ *
+ * Only the name is taken. The page gives coordinates as well, and they are
+ * not usable: 0,0 for one hall, one shared point for halls in two
+ * districts, a point 80 km out of the city for a third.
+ */
+export function sessionVenue(listVenue: string | null, session: BiletinialLdEvent | undefined): string | null {
+  const hall = session?.location?.name;
+  const named = typeof hall === "string" ? normalizeText(hall) : "";
+  if (named) return named;
+  const listed = listVenue ? normalizeText(listVenue) : "";
+  return listed || null;
 }
 
 interface BiletinialDetailPage {
@@ -264,8 +288,9 @@ async function fetchAndParse(): Promise<ScrapedEventInput[]> {
         // lists the next ~10 performances — a far-future date genuinely
         // isn't in there yet) — a real (if rarer) failure mode distinct
         // from the page not loading at all, worth telling apart below.
-        // Note this only costs price/end_at: the description below isn't
-        // session-specific, so it's still available either way.
+        // Note this only costs price/end_at and the hall (the listing's
+        // venue name is used instead, see sessionVenue): the description
+        // below isn't session-specific, so it's still available either way.
         detailNoMatch++;
       }
 
@@ -279,7 +304,7 @@ async function fetchAndParse(): Promise<ScrapedEventInput[]> {
         description: fullDescription ?? (match?.description ? normalizeText(match.description) : null),
         start_at: parseIstanbulLocalTime(raw.SeanceDate),
         end_at: match?.endDate ? new Date(match.endDate).toISOString() : null,
-        venue_name: raw.mekan ? normalizeText(raw.mekan) : null,
+        venue_name: sessionVenue(raw.mekan, match),
         category_name: mapCategory(raw.tip),
         price:
           match?.offers?.price != null && match.offers.priceCurrency === "TRY"

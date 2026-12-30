@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { extractDivByClass, extractFullDescription } from "./biletinial";
+import { extractDivByClass, extractFullDescription, sessionVenue } from "./biletinial";
 
 const CONTAINER = "yds_cinema_movie_thread_info";
 
@@ -77,5 +77,53 @@ describe("extractFullDescription", () => {
   test("keeps the text of nested markup", () => {
     const html = `<div class="${CONTAINER}">Yönetmen: <div class="x"><b>Ali</b> Veli</div></div>`;
     assert.equal(extractFullDescription(html), "Yönetmen: Ali Veli");
+  });
+});
+
+// 2026-12-30: the listing's `mekan` is the name the seller files the event
+// under, and for 56 of the 72 Diyarbakır sessions it was not the hall. A
+// circus and a touring comedy stood under "Diyarbakır Büyükşehir Belediyesi
+// Şehir Tiyatrosu", a choir's concert under the choir's own name, and the
+// state theatre's plays in another district under "Diyarbakır DT". The
+// event's own page names the hall, session by session.
+describe("sessionVenue", () => {
+  const page = (name: unknown) => ({ startDate: "2027-01-10T13:00:00+03:00", location: { name } });
+
+  test("takes the hall from the event's own page", () => {
+    assert.equal(
+      sessionVenue("Diyarbakır Büyükşehir Belediyesi Şehir Tiyatrosu", page("Sezai Karakoç Kongre ve Kültür Merkezi")),
+      "Sezai Karakoç Kongre ve Kültür Merkezi",
+    );
+  });
+
+  test("tidies the page's spacing", () => {
+    assert.equal(
+      sessionVenue("Sezai Karakoç Kongre ve Kültür Merkezi", page("Diyarbakır Sezai Karakoç  KM Küçük Salon\t")),
+      "Diyarbakır Sezai Karakoç KM Küçük Salon",
+    );
+  });
+
+  test("falls back to the listing for a session the page does not list", () => {
+    // The page's data covers only the next ten or so performances.
+    assert.equal(sessionVenue("Diyarbakır DT  ", undefined), "Diyarbakır DT");
+  });
+
+  test("falls back to the listing when the page names no hall", () => {
+    assert.equal(sessionVenue("Babel Terrace", page("  ")), "Babel Terrace");
+    assert.equal(sessionVenue("Babel Terrace", page(undefined)), "Babel Terrace");
+    assert.equal(sessionVenue("Babel Terrace", { startDate: "2027-01-10T13:00:00+03:00" }), "Babel Terrace");
+  });
+
+  test("falls back to the listing when the page gives the place in another shape", () => {
+    assert.equal(sessionVenue("Babel Terrace", page(42)), "Babel Terrace");
+    assert.equal(
+      sessionVenue("Babel Terrace", { startDate: "2027-01-10T13:00:00+03:00", location: "Diyarbakır" } as never),
+      "Babel Terrace",
+    );
+  });
+
+  test("is empty when neither names a place", () => {
+    assert.equal(sessionVenue(null, undefined), null);
+    assert.equal(sessionVenue("", page("")), null);
   });
 });
