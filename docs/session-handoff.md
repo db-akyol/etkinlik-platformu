@@ -93,8 +93,9 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
     Aralık arasında GitHub'ın sunucularını reddetti, aşağıda "Bubilet'in
     reddi"; Cloudflare bypass gerektiren tek kaynak, aşağıya bakın)
   - `tff.org` — Amedspor'un sıradaki maçları (aşağıya bakın)
-  - Dicle Üniversitesi — GitHub'dan ulaşılamıyor, yerelden çekiliyor
-    (aşağıya bakın)
+  - Dicle Üniversitesi — 3 etkinlik (30 Aralık 2026; üçü de saati
+    yazılmamış, iki günlük sempozyum). GitHub'dan ulaşılamıyor, yerelden
+    çekiliyor (aşağıya bakın)
 - **Tarama saatleri (2026-12-25).** `scrape.yml` artık `23 6,18 * * *`
   (Türkiye saatiyle 09:23 ve 21:23). Eski `0 6,18` zamanlamasında 17–23
   Aralık çalıştırmaları 3–8 saat geç başladı, 10–15 Aralık'ta günde iki
@@ -181,9 +182,44 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
 - **Dicle Üniversitesi (2026-12-08)** — `scripts/scrapers/dicle-universitesi.ts`,
   üniversite sitesinin kendi JSON servisinden. Tarih gün olarak geliyor; saat
   ve salon elle yazılmış metinden okunuyor ("Saat: 13.00 / Yer: …"). Saati
-  yazmayan etkinlikler (çok günlü sempozyumlar) alınmıyor. Fiyat bilinmiyor
-  olarak kalıyor. Konuşmalar yeni "Seminer" kategorisine giriyor; tüm salonlar
-  tek mekân sayfasında (`/mekan/dicle-universitesi`).
+  yazmayan etkinlikler (çok günlü sempozyumlar) 30 Aralık 2026'ya kadar
+  alınmıyordu; artık günleriyle alınıyor, saat uydurulmuyor (hemen aşağıda
+  "Saati olmayan etkinlikler"). Fiyat bilinmiyor olarak kalıyor. Konuşmalar
+  ve sempozyumlar "Seminer" kategorisine giriyor; tüm salonlar tek mekân
+  sayfasında (`/mekan/dicle-universitesi`).
+- **Saati olmayan etkinlikler (2026-12-30).** Proje sahibi kaynakların
+  listelediği her şeyi istedi; dışarıda kalan tek şey üniversitenin saat
+  yazmadığı üç sempozyumuydu (Biletix'in tarihsiz dört kaydı turne başlığı,
+  seansları zaten geliyor; Bubilet'in dokuz kategorisinin hepsi isteniyor).
+  Böyle bir etkinlik ilk gününün 00:00'ından son gününün 23:59'una kadar
+  (İstanbul saati) saklanıyor ve onu belli eden de bu ikili
+  (`lib/day-events.ts`); yeni sütun yok, admin formundan bu iki saatle
+  girilen etkinlik de öyle sayılır. Site hiçbir yerde "00:00" yazmıyor:
+  kartta günler ("29 – 30 Nisan"; tek günlükse gün adı, "Bugün"/"Yarın",
+  gün başlığının altında "Saat belirtilmemiş"), etkinlik sayfasında günler
+  ve "Saat kaynakta belirtilmemiş", sayfa başlığı ile açıklamada günler,
+  yapısal veride saatsiz tarih. Etkinlik her gününde var sayılıyor: liste
+  onu son günü bitene kadar tutuyor (`getUpcomingEvents` + `isStillUpcoming`),
+  takvimden seçilen gün onu buluyor, "Bu hafta sonu" sayfası ve Instagram
+  gönderisi kapsadığı her günün altında saatsiz yazıyor. Ayrıştırıcıda son
+  gün API'nin bitiş tarihi; metin aynı gün başlayan bir aralık yazıyorsa
+  metninki ("6–7 Mayıs 2027", API 8 Mayıs diyordu). Yazma tarafında iki
+  kural: saatsiz kayıt, aynı gün başka kaynağın saat verdiği satırı bulursa
+  o saate ve bağlantıya dokunmaz; saatli kayıt saatsiz satırı bulursa saati
+  yazar, 23:59 işareti silinir. Üniversitenin satırı önce kendi sayfasıyla
+  aranır (`pageIsTheEvent`): sonradan saat eklenirse ya da günler değişirse
+  aynı satır güncellenir, ikinci kart açılmaz. İlk çalıştırma 30 Aralık
+  22:57: Dilbilim Kurultayı (29-30 Nisan 2027), Tuna'dan Dicle'ye
+  Sempozyumu (6-7 Mayıs 2027), Mimarlık Sempozyumu (14-15 Ekim 2027).
+  Bilinen sınırlar: çok günlü saatsiz bir etkinliğin ikinci gününe başka
+  kaynaktan saatli kayıt gelirse ayrı satır olur; admin listesinin
+  "yaklaşan" süzgeci ve favorilerin sırası başlangıca bakar; üniversitenin
+  satırları kendiliğinden kaldırılmaz (aşağıda "Kaynağın listeden
+  çıkardığı seanslar").
+- **Anasayfanın giriş paragrafı kaldırıldı (2026-12-30).** Başlığın
+  altındaki iki cümle (sitenin ne listelediği ve kaynakları) proje sahibinin
+  isteğiyle çıkarıldı. Kategori sayfalarındaki paragraf duruyor
+  (`lib/category-pages.ts`); sayfanın meta açıklaması değişmedi.
 - **Dicle'ye yalnızca Türkiye'den ulaşılıyor (2026-12-18).** Üniversitenin
   sitesi yurt dışından gelen bağlantıları yanıtsız bırakıyor (11 Aralık'tan
   beri GitHub'ın sunucularından zaman aşımı; Türkiye'den 1 saniyenin altında
@@ -733,7 +769,7 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
 npx supabase start   # yerel Supabase (Docker Desktop açık olmalı)
 npm run dev          # http://localhost:3000
 
-npm test             # 554 test, ağ ve DB gerektirmez, ~2 sn
+npm test             # 600 test, ağ ve DB gerektirmez, ~2 sn
 npm run typecheck
 npm run lint
 npm run scrape       # bütün scraper'ları çalıştırır (.env.local'deki DB'ye yazar)
