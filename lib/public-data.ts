@@ -12,16 +12,29 @@
  * Anything per visitor (the session, favorites) stays out of this file and
  * is still read on every request.
  *
+ * The cache answers with what it holds while it refreshes, however old that
+ * is, so what the scraper changes (events, fixtures, venues) is also bounded
+ * by `PUBLIC_DATA_MAX_AGE_SECONDS`: a copy older than that is not served and
+ * the database is asked directly (see lib/bounded-read.ts). The city and the
+ * categories change only by hand and are left as they are.
+ *
  * The functions throw on a failed query, so a failure is never cached;
  * callers turn that into their own error state.
  */
 import { unstable_cache } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 import type { EventWithRelations } from "@/components/EventCard";
+import { boundedRead, type TimedCopy } from "@/lib/bounded-read";
 import type { Category, City, Database, Match, Venue } from "@/lib/supabase/types";
 
 export const PUBLIC_DATA_TAG = "public-data";
 export const PUBLIC_DATA_REVALIDATE_SECONDS = 300;
+/**
+ * The oldest copy a visitor is shown. An hour keeps a page that is opened
+ * now and then as fast as the cache makes it, while one nobody has opened
+ * for days is read afresh; the scraper runs twice a day.
+ */
+export const PUBLIC_DATA_MAX_AGE_SECONDS = 3600;
 
 // Keep this in sync with EventWithRelations in components/EventCard.tsx.
 const EVENT_SELECT =
@@ -40,6 +53,21 @@ function publicClient() {
 }
 
 const cacheOptions = { revalidate: PUBLIC_DATA_REVALIDATE_SECONDS, tags: [PUBLIC_DATA_TAG] };
+
+/**
+ * `read` from the cache, but never a copy older than
+ * `PUBLIC_DATA_MAX_AGE_SECONDS`. The cached value carries the time it was
+ * read; `key` names the entry and must be the reader's own, because the
+ * function the cache sees is the same wrapper for every reader.
+ */
+function cachedWithin<Args extends unknown[], T>(read: (...args: Args) => Promise<T>, key: string) {
+  const cached = unstable_cache(
+    async (...args: Args): Promise<TimedCopy<T>> => ({ value: await read(...args), readAt: Date.now() }),
+    [key, "timed"],
+    cacheOptions,
+  );
+  return boundedRead(cached, read, PUBLIC_DATA_MAX_AGE_SECONDS * 1000);
+}
 
 export type ActiveCity = Pick<City, "id" | "name">;
 
@@ -76,7 +104,7 @@ export const getCategories = unstable_cache(
  * see `getUpcomingFloor`), soonest first. `floor` is part of the cache key,
  * so the list rolls over with the day.
  */
-export const getUpcomingEvents = unstable_cache(
+export const getUpcomingEvents = cachedWithin(
   async (cityId: string, floor: string): Promise<EventWithRelations[]> => {
     const { data, error } = await publicClient()
       .from("events")
@@ -88,12 +116,15 @@ export const getUpcomingEvents = unstable_cache(
     if (error) throw error;
     return data ?? [];
   },
-  ["upcoming-events"],
-  cacheOptions,
+  "upcoming-events",
 );
 
-/** One approved event with its venue and category, or null. */
-export const getApprovedEvent = unstable_cache(
+/**
+ * One approved event with its venue and category, or null. Each event is its
+ * own cache entry, and most are opened rarely: this is the read the age
+ * limit matters for most.
+ */
+export const getApprovedEvent = cachedWithin(
   async (id: string): Promise<EventWithRelations | null> => {
     const { data, error } = await publicClient()
       .from("events")
@@ -104,8 +135,7 @@ export const getApprovedEvent = unstable_cache(
     if (error) throw error;
     return data;
   },
-  ["approved-event"],
-  cacheOptions,
+  "approved-event",
 );
 
 export type BannerMatch = Pick<
@@ -120,7 +150,7 @@ export type BannerMatch = Pick<
  * Amedspor fixtures kicking off after `since` (an ISO instant), soonest
  * first. Callers pass a coarse `since` — it is part of the cache key.
  */
-export const getMatchesSince = unstable_cache(
+export const getMatchesSince = cachedWithin(
   async (since: string, limit: number): Promise<BannerMatch[]> => {
     const supabase = publicClient();
     const { data, error } = await supabase
@@ -149,8 +179,7 @@ export const getMatchesSince = unstable_cache(
 
     return matches.map((match) => ({ ...match, eventId: eventIdByUrl.get(match.source_url) ?? null }));
   },
-  ["matches-since"],
-  cacheOptions,
+  "matches-since",
 );
 
 /** Awaits a cached read without throwing: `{ data, error }`, as the Supabase client returns. */
@@ -164,7 +193,8 @@ export async function settle<T>(read: Promise<T>): Promise<{ data: T | null; err
 
 export type CityVenue = Pick<Venue, "id" | "name" | "address" | "lat" | "lng">;
 
-export const getCityVenues = unstable_cache(
+/** The scraper adds a row for every new spelling of a venue, so these are bounded like the events. */
+export const getCityVenues = cachedWithin(
   async (cityId: string): Promise<CityVenue[]> => {
     const { data, error } = await publicClient()
       .from("venues")
@@ -174,6 +204,5 @@ export const getCityVenues = unstable_cache(
     if (error) throw error;
     return data ?? [];
   },
-  ["city-venues"],
-  cacheOptions,
+  "city-venues",
 );
