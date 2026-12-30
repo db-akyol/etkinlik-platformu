@@ -119,7 +119,8 @@ const PARSERS: RegisteredParser[] = [
   // listed earlier in the run (DETAILS_ONLY_HOSTS in lib/upsert-event.ts).
   { name: "Diyarbakır Büyükşehir Belediyesi", run: runDiyarbakirBelediye, minExpected: 0 },
   // Observed 2026-09-16: 59 unique events across the 4 category tags
-  // bubilet.ts fetches (43 Konser, 15 Tiyatro, 1 Atölye, 0 Spor that day) —
+  // fetched at the time (43 Konser, 15 Tiyatro, 1 Atölye, 0 Spor that day;
+  // every category its city page offers is asked for since 2026-12-30) —
   // set well below that so an ordinarily-quiet Spor/Atölye day doesn't trip
   // this, but a changed response still does. The source turning the whole
   // listing away (HTTP 403 from its bot protection, every run from

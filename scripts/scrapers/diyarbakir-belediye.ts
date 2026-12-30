@@ -38,14 +38,22 @@ const MAX_PAGES = 20; // hard safety cap, same rationale as biletinial.ts
 const USER_AGENT =
   "etkinlik-platformu-scraper/1.0 (+https://github.com/db-akyol/etkinlik-platformu; read-only event listing)";
 
-// The municipality's own category set (film-gosterimi, soylesi, ...) is
-// broader than our fixed one (Konser/Tiyatro/Atölye/Fuar/Spor/Sergi) — map
-// only the confident, unambiguous overlaps; everything else stays
-// unmapped (`null`) rather than forcing a wrong label.
+// The municipality's own category set, by `code`, as its page listed it on
+// 2026-12-30: tiyatro, film, sergi, soylesi, konser, atolye. Every one of
+// them has a place here, so that nothing it announces sits outside the
+// site's categories: a concert was left without one until then, and so were
+// the film screenings of mid-December. Screenings get a category of their
+// own, created the first time one is listed; talks go to "Seminer", whose
+// page is already worded for them ("seminer ve söyleşileri"). A code that
+// is not in this list (a category the municipality adds later) stays
+// unmapped (`null`) rather than being forced under a wrong label.
 const CATEGORY_MAP: Record<string, string> = {
   tiyatro: "Tiyatro",
+  konser: "Konser",
   sergi: "Sergi",
   atolye: "Atölye",
+  film: "Film Gösterimi",
+  soylesi: "Seminer",
 };
 
 function mapCategory(code: string | undefined | null): string | null {

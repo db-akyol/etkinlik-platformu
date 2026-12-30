@@ -282,7 +282,18 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   hata e-postası gönderiyordu.
 - **Bubilet GitHub'ı reddediyor (2026-12-26'dan beri).** Bubilet 26 Aralık
   akşamından (22:09 UTC çalıştırması) beri GitHub'ın sunucularından gelen
-  her isteğe HTTP 403 veriyor. Betik reddedilen kategoriyi boş sayıyordu;
+  her isteğe HTTP 403 veriyor. Reddeden Bubilet'in kendi sunucusu değil,
+  önündeki Cloudflare: betik 30 Aralık'tan beri reddin ne dediğini de
+  yazıyor (`describe_refusal`, kayıtta `refusal:` satırı) ve o günkü
+  çalıştırmada dört kategorinin dördüne de Cloudflare'ın engel sayfası
+  döndü ("Attention Required! | Cloudflare", "Sorry, you have been
+  blocked", `cf-mitigated` başlığı yok). Yani bu çözülüp geçilen bir
+  doğrulama sayfası değil, düz engel; beklemek ya da yeniden denemek
+  sonucu değiştirmez. Aynı gün başka bir ağdan gönderilen düz bir istek de
+  aynı sayfayı aldı (API, şehir sayfası ve `robots.txt`), tarayıcı ise
+  siteyi açabiliyordu. 26 Aralık'ta neyin değiştiği dışarıdan görünmüyor;
+  engelin betiğin çalıştığı ağa mı istemcinin kendisine mi bağlı olduğu da
+  ayırt edilmedi. Betik reddedilen kategoriyi boş sayıyordu;
   tarama bunu "sayfa yapısı değişmiş" diye okuyup 29 Aralık'a kadar her
   seferinde kırmızı bitti. 30 Aralık'tan beri bütün kategoriler
   reddedilirse kaynak "ulaşılamadı" sayılıyor (`refusalOf`, `bubilet.ts`):
@@ -302,22 +313,37 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   aynı gün ve saatle, ikisi yukarıdaki saat farkıyla), beşi yoktu: 8 Mayıs
   "Wegh" ve 9 Nisan "Bayhan" (Holly Stone; Bubilet'e 26 Aralık'tan sonra
   eklenmişler), 23 Ocak "Akın Aslan" ve 29 Ocak "Cüneyt Nergiz" (Mordem),
-  2 Şubat "Aşkım Kapışmak - Tek Hücreliler" (Sezai Karakoç). Son üçü
-  aşağıdaki kategori eksiğinden. Engel başka bir yoldan aşılmaya
+  2 Şubat "Aşkım Kapışmak - Tek Hücreliler" (Sezai Karakoç). Son üçü o gün
+  giderilen kategori eksiğinden (aşağıda). Engel başka bir yoldan aşılmaya
   çalışılmadı; ne yapılacağı (beklemek, Bubilet'ten izin ya da veri akışı
   istemek, başka bir yerden çekmek) proje sahibinin kararı.
-- **Bubilet'in bütün kategorileri okunmuyor.** `bubilet_fetch.py` yalnızca
-  dört etiketi istiyor (`TAG_TO_CATEGORY`: Konser 2, Tiyatro 1, Workshop 50,
-  Spor 37). Bubilet'in şehir sayfasında başka kategoriler de var; etiket
-  numaraları sayfanın kendi verisinde yazıyor: Stand Up 40, Çocuk
-  Aktiviteleri 16, Festival 3, Elektronik Müzik 36, Eğlence 338. 30 Aralık
-  2026'da Stand Up'taki 9 etkinliğin 8'i ve Çocuk Aktiviteleri'ndeki 5'in
-  4'ü Konser ve Tiyatro sayfalarında yoktu (öbür üç kategori boştu); yani
-  Bubilet yanıt verdiği günlerde de bu 12 etkinlik oradan gelmezdi. Dokuzu
-  Biletix ya da Biletinial'da da satıldığı için sitede, üç stand-up
-  yalnızca Bubilet'te. Sitede bu ikisinin karşılığı olan ayrı bir kategori
-  yok; eklenirken hangisine yazılacakları da seçilmeli. Bubilet reddederken
-  eklemenin etkisi olmaz, o kararla birlikte ele alınmalı.
+- **Her kategoriden etkinlik (2026-12-30).** Proje sahibi şehirdeki her tür
+  etkinliğin sitede olmasını istedi; kaynaklar buna göre gözden geçirildi.
+  Biletinial (şehrin bütün listesi), Biletix (şehir araması) ve belediye
+  (etkinlik sayfası) zaten kategoriye bakmadan her şeyi alıyor. Eksik
+  Bubilet'teydi: `bubilet_fetch.py` yalnızca dört etiketi istiyordu (Konser
+  2, Tiyatro 1, Workshop 50, Spor 37), şehir sayfasındaki öbür beşini
+  istemiyordu (Stand Up 40, Çocuk Aktiviteleri 16, Elektronik Müzik 36,
+  Festival 3, Eğlence 338; numaralar sayfanın kendi verisinden). O gün
+  Stand Up'taki 9 etkinliğin 8'i ve Çocuk Aktiviteleri'ndeki 5'in 4'ü başka
+  kategoride yoktu; dokuzu öbür satıcılardan geldiği için sitedeydi, üç
+  stand-up yalnızca Bubilet'te satılıyordu. Artık dokuz etiketin dokuzu
+  isteniyor (`TAG_TO_CATEGORY`); Bubilet yanıt vermeye başladığında gelirler.
+  Stand-up ve çocuk gösterileri öbür satıcılardaki gibi "Tiyatro"ya,
+  elektronik müzik "Konser"e yazılıyor; "Festival" ve "Eğlence" ilk
+  etkinlikleriyle kendi kategorilerini açar. Birden çok etikette duran
+  etkinlik listedeki ilk etiketi alır.
+  Kategorisi olmayan etkinlik ana sayfada, mekân sayfasında ve aramada
+  görünür ama hiçbir kategori sayfasında çıkmaz. 30 Aralık'ta sitedeki 77
+  kartın hepsinin kategorisi vardı (25 Konser, 51 Tiyatro, 1 Spor).
+  Belediyenin kendi kategorilerinden üçü eşlenmemişti: konserleri,
+  film gösterimleri (12-13 Aralık'taki beş film) ve söyleşileri kategorisiz
+  kalıyordu. Artık altısı da eşleniyor (`CATEGORY_MAP`,
+  `diyarbakir-belediye.ts`): film gösterimi ilk etkinliğiyle kendi
+  kategorisini açar, söyleşi sayfası zaten onlar için yazılmış olan
+  "Seminer"e gider. Bilerek kategorisiz bırakılanlar: Biletix'in FAMILY ve
+  OTHER grupları (fazla karışık) ve bir kaynağın sonradan eklediği,
+  eşlemede olmayan etiketler.
 - **Kaynaklar birbirinin bilgisini silmiyor (2026-12-30).** Bir etkinliği
   listeleyen her kaynak aynı satırı yazar; `run-all.ts`'teki sırayla son
   yazan kazanır. Güncelleme eskiden boş alanları da yazıyordu: belediye
@@ -664,7 +690,7 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
 npx supabase start   # yerel Supabase (Docker Desktop açık olmalı)
 npm run dev          # http://localhost:3000
 
-npm test             # 540 test, ağ ve DB gerektirmez, ~2 sn
+npm test             # 541 test, ağ ve DB gerektirmez, ~2 sn
 npm run typecheck
 npm run lint
 npm run scrape       # bütün scraper'ları çalıştırır (.env.local'deki DB'ye yazar)
@@ -737,8 +763,7 @@ sürece admin olmazlar.
    Başka güne alınan seanslar 25 Aralık'tan beri yakalanıyor.
 8. Bubilet reddetmeyi sürdürürse ne yapılacağına karar vermek (yukarıda
    "Bubilet GitHub'ı reddediyor"); o zamana kadar Bubilet kayıtları
-   tazelenmiyor ve haftada bir hata e-postası geliyor. Bubilet'le devam
-   edilecekse Stand Up ve Çocuk Aktiviteleri etiketleri de eklenmeli
-   (yukarıda "Bubilet'in bütün kategorileri okunmuyor").
+   tazelenmiyor ve haftada bir hata e-postası geliyor. Reddin ne olduğu
+   belli (Cloudflare'ın engel sayfası); 26 Aralık'ta neyin değiştiği değil.
 9. Taramanın saati önemliyse iş akışını dışarıdan tetiklemek: saat başından
    kaydırmak (06:23 ve 18:23 UTC) gecikmeyi azaltmadı.

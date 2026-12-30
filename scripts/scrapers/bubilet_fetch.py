@@ -45,14 +45,31 @@ CITY_ID = 21  # Diyarbakır, per bubilet's own city id (confirmed via their site
 # everything, since an item returned by tag/6 doesn't carry its real
 # category (e.g. "Konser") in its own `tags` field.
 #
-# Maps directly to this project's fixed category set
-# (supabase/seed.sql) — "Workshop" is bubilet's own name for what we call
-# "Atölye". There's no bubilet tag that cleanly matches "Fuar", so that
-# category is left to other sources.
+# Every category bubilet's Diyarbakır page offers is asked for (its own list
+# and tag numbers, read from the page on 2026-12-30). Only Konser, Tiyatro,
+# Workshop and Spor were until then, and an event filed under Stand Up or
+# Çocuk Aktiviteleri alone came back from none of them: 12 of the 58 events
+# the pages listed that day.
+#
+# Each maps to one of this project's categories. Stand-up and children's
+# shows go under "Tiyatro", where the other sellers' listings of the same
+# shows already are; "Workshop" is bubilet's own name for what we call
+# "Atölye". "Festival" and "Eğlence" have no counterpart, so they become
+# categories of their own the first time one is listed (resolve-refs.ts
+# creates the row). There's no bubilet tag that cleanly matches "Fuar", so
+# that category is left to other sources.
+#
+# The order matters: an event under several tags takes the first one here,
+# so the two categories people filter by most come first.
 TAG_TO_CATEGORY = {
     2: "Konser",
     1: "Tiyatro",
-    50: "Atölye",
+    40: "Tiyatro",  # Stand Up
+    16: "Tiyatro",  # Çocuk Aktiviteleri
+    36: "Konser",  # Elektronik Müzik
+    3: "Festival",
+    338: "Eğlence",
+    50: "Atölye",  # Workshop
     37: "Spor",
 }
 

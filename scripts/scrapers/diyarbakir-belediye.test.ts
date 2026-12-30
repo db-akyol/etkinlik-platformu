@@ -162,9 +162,22 @@ describe("itemToEvents", () => {
     assert.equal(itemToEvents(SAMPLE_ITEM)[0].category_name, "Tiyatro");
     const unknown = itemToEvents({
       ...SAMPLE_ITEM,
-      event_category: { code: "film-gosterimi", name: "Film Gösterimi" },
+      event_category: { code: "yuruyus", name: "Yürüyüş" },
     });
     assert.equal(unknown[0].category_name, null);
+  });
+
+  test("files every category the municipality has under one of ours", () => {
+    // Its own list on 2026-12-30: tiyatro, film, sergi, soylesi, konser, atolye.
+    const categoryOf = (code: string, name: string) =>
+      itemToEvents({ ...SAMPLE_ITEM, event_category: { code, name } })[0].category_name;
+    assert.equal(categoryOf("tiyatro", "Tiyatro"), "Tiyatro");
+    assert.equal(categoryOf("konser", "Konser"), "Konser");
+    assert.equal(categoryOf("sergi", "Sergi"), "Sergi");
+    assert.equal(categoryOf("atolye", "Atölye"), "Atölye");
+    assert.equal(categoryOf("film", "Film Gösterimi"), "Film Gösterimi");
+    // Talks go to the page that is already theirs ("seminer ve söyleşileri").
+    assert.equal(categoryOf("soylesi", "Söyleşi"), "Seminer");
   });
 
   test("reports a free event as 'Ücretsiz', not '0 TL' or null", () => {
