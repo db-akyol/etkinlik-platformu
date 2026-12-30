@@ -297,11 +297,27 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   etkinliğinde Biletix ile Bubilet bir saat farklı yazıyordu (31 Aralık "DJ
   Leila & DJ Rio": 21:00 ve 22:00; 9 Ocak "İrem Derici": 22:00 ve 21:00),
   site Biletix'inkini gösteriyordu; mekânın kendi duyurusunda saat yok.
-  Aynı gün Bubilet'in tarayıcıda açılan şehir sayfasındaki ilk 24
-  etkinlikten ikisi sitede yoktu (8 Mayıs "Wegh", 9 Nisan "Bayhan"),
-  kalanı aynı gün ve saatle vardı. Engel başka bir yoldan aşılmaya
+  Aynı akşam Bubilet'in tarayıcıda açılan Diyarbakır sayfalarında (şehir
+  sayfası ve kategori sayfaları) 58 etkinlik vardı. 53'ü sitedeydi (51'i
+  aynı gün ve saatle, ikisi yukarıdaki saat farkıyla), beşi yoktu: 8 Mayıs
+  "Wegh" ve 9 Nisan "Bayhan" (Holly Stone; Bubilet'e 26 Aralık'tan sonra
+  eklenmişler), 23 Ocak "Akın Aslan" ve 29 Ocak "Cüneyt Nergiz" (Mordem),
+  2 Şubat "Aşkım Kapışmak - Tek Hücreliler" (Sezai Karakoç). Son üçü
+  aşağıdaki kategori eksiğinden. Engel başka bir yoldan aşılmaya
   çalışılmadı; ne yapılacağı (beklemek, Bubilet'ten izin ya da veri akışı
   istemek, başka bir yerden çekmek) proje sahibinin kararı.
+- **Bubilet'in bütün kategorileri okunmuyor.** `bubilet_fetch.py` yalnızca
+  dört etiketi istiyor (`TAG_TO_CATEGORY`: Konser 2, Tiyatro 1, Workshop 50,
+  Spor 37). Bubilet'in şehir sayfasında başka kategoriler de var; etiket
+  numaraları sayfanın kendi verisinde yazıyor: Stand Up 40, Çocuk
+  Aktiviteleri 16, Festival 3, Elektronik Müzik 36, Eğlence 338. 30 Aralık
+  2026'da Stand Up'taki 9 etkinliğin 8'i ve Çocuk Aktiviteleri'ndeki 5'in
+  4'ü Konser ve Tiyatro sayfalarında yoktu (öbür üç kategori boştu); yani
+  Bubilet yanıt verdiği günlerde de bu 12 etkinlik oradan gelmezdi. Dokuzu
+  Biletix ya da Biletinial'da da satıldığı için sitede, üç stand-up
+  yalnızca Bubilet'te. Sitede bu ikisinin karşılığı olan ayrı bir kategori
+  yok; eklenirken hangisine yazılacakları da seçilmeli. Bubilet reddederken
+  eklemenin etkisi olmaz, o kararla birlikte ele alınmalı.
 - **Kaynaklar birbirinin bilgisini silmiyor (2026-12-30).** Bir etkinliği
   listeleyen her kaynak aynı satırı yazar; `run-all.ts`'teki sırayla son
   yazan kazanır. Güncelleme eskiden boş alanları da yazıyordu: belediye
@@ -721,6 +737,8 @@ sürece admin olmazlar.
    Başka güne alınan seanslar 25 Aralık'tan beri yakalanıyor.
 8. Bubilet reddetmeyi sürdürürse ne yapılacağına karar vermek (yukarıda
    "Bubilet GitHub'ı reddediyor"); o zamana kadar Bubilet kayıtları
-   tazelenmiyor ve haftada bir hata e-postası geliyor.
+   tazelenmiyor ve haftada bir hata e-postası geliyor. Bubilet'le devam
+   edilecekse Stand Up ve Çocuk Aktiviteleri etiketleri de eklenmeli
+   (yukarıda "Bubilet'in bütün kategorileri okunmuyor").
 9. Taramanın saati önemliyse iş akışını dışarıdan tetiklemek: saat başından
    kaydırmak (06:23 ve 18:23 UTC) gecikmeyi azaltmadı.
