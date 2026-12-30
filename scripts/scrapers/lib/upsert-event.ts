@@ -170,6 +170,16 @@ function isOn(url: string | null, hosts: readonly string[]): boolean {
   }
 }
 
+/** A row of the day, as the same-day fallback reads it: with its venue's name. */
+const SAME_DAY_SELECT = "id, title, start_at, source_url, venue:venues(name)" as const;
+type SameDayRow = {
+  id: string;
+  title: string;
+  start_at: string;
+  source_url: string | null;
+  venue: { name: string } | null;
+};
+
 /**
  * Finds an existing row matching `title`/`start_at`, exact first, then
  * falling back to a normalized-title comparison among rows at the same
@@ -180,9 +190,10 @@ function isOn(url: string | null, hosts: readonly string[]): boolean {
  * fallback): that row's own.
  *
  * `venueId` is the venue of the event being looked for. No query filters on
- * it (two sources' names for one hall may have become two venue rows); it is
- * only what lets the same-day fallback take one act's show under two names
- * for one event, see `sameActUnderTwoNames` in normalize.ts.
+ * it: each source's spelling of a hall is a venue row of its own. Its name
+ * is read instead, and the names of the day's rows with it, for the one rule
+ * of the same-day fallback that asks where an event is (one act's show
+ * under two names: `sameActUnderTwoNames` in normalize.ts).
  */
 async function findExistingEvent(
   supabase: SupabaseAdminClient,
@@ -217,33 +228,44 @@ async function findExistingEvent(
   const { start, end } = istanbulCalendarDayRangeUtc(day);
   const { data: sameDay, error: sameDayError } = await supabase
     .from("events")
-    .select("id, title, start_at, source_url, venue_id")
+    .select<typeof SAME_DAY_SELECT, SameDayRow>(SAME_DAY_SELECT)
     .gte("start_at", start)
     .lte("start_at", end);
 
   if (sameDayError) return { error: sameDayError };
 
+  let venueName: string | null = null;
+  if (venueId !== null && (sameDay ?? []).length > 0) {
+    const { data: venue, error: venueError } = await supabase
+      .from("venues")
+      .select("name")
+      .eq("id", venueId)
+      .maybeSingle();
+    if (venueError) return { error: venueError };
+    venueName = (venue?.name as string | undefined) ?? null;
+  }
+
   const crossSourceMatch = (sameDay ?? []).find(
     (row) =>
       // A row this page has already written in this run is another of its
       // sessions that day, whatever link it carries.
-      !(sourceUrl !== null && wroteThisRun.has(pageAndRow(sourceUrl, row.id as string))) &&
+      !(sourceUrl !== null && wroteThisRun.has(pageAndRow(sourceUrl, row.id))) &&
       sameDayCrossSourceMatch(
-        { title, start_at: startAt, source_url: sourceUrl, venue_id: venueId },
+        { title, start_at: startAt, source_url: sourceUrl, venue_name: venueName },
         {
-          title: row.title as string,
-          start_at: row.start_at as string,
-          source_url: row.source_url as string | null,
-          venue_id: (row.venue_id as string | null) ?? null,
+          title: row.title,
+          start_at: row.start_at,
+          source_url: row.source_url,
+          venue_name: row.venue?.name ?? null,
         },
       ),
   );
 
   return crossSourceMatch
     ? {
-        id: crossSourceMatch.id as string,
-        sourceUrl: (crossSourceMatch.source_url as string | null) ?? null,
-        startAt: crossSourceMatch.start_at as string,
+        id: crossSourceMatch.id,
+        sourceUrl: crossSourceMatch.source_url ?? null,
+        startAt: crossSourceMatch.start_at,
       }
     : null;
 }

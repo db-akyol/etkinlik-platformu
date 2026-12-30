@@ -4,6 +4,8 @@ name: Merge duplicate events
 # production database: rows the scraper would now recognise as one event but
 # that were inserted before a matching rule existed.
 #
+# Only events still ahead are looked at.
+#
 # Without "apply" it only lists the clusters it would merge. Read that list
 # first; with "apply" the newer rows of each cluster are deleted.
 

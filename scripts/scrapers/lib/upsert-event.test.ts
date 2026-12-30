@@ -61,9 +61,12 @@ function fakeSupabase(opts: {
     title: string;
     start_at: string;
     source_url: string | null;
-    venue_id?: string | null;
+    venue?: { name: string } | null;
   }[];
   sameDayError?: unknown;
+  /** The name of the venue the event is handed in with, as its row has it. */
+  venueName?: string;
+  venueError?: unknown;
   insertError?: unknown;
   /** The id the database gives a new row. */
   insertedId?: string;
@@ -95,6 +98,14 @@ function fakeSupabase(opts: {
         },
         maybeSingle: async () => {
           calls.push({ table, op: "select-single", filters, columns });
+          // `.from("venues").select("name").eq("id", ...)`: the name of the
+          // event's own venue, asked for by the same-day fallback.
+          if (table === "venues") {
+            return {
+              data: opts.venueName ? { name: opts.venueName } : null,
+              error: opts.venueError ?? null,
+            };
+          }
           return { data: opts.existing ?? null, error: opts.selectError ?? null };
         },
         then(onResolve: (v: { data: unknown; error: unknown }) => unknown, onReject: (e: unknown) => unknown) {
@@ -352,46 +363,79 @@ describe("upsertScrapedEvent — cross-source fallback (same day, different cloc
 describe("upsertScrapedEvent — one act's show under two names", () => {
   // Live on 2026-12-30: biletix.com's "Baturay Özdemir - Sevgililer Günü
   // Özel" and bubilet.com.tr's "Baturay Özdemir - Maskara", the same
-  // evening, hour and hall, stood on the site as two cards.
+  // evening, hour and hall, stood on the site as two cards. Each seller's
+  // spelling of the hall is a venue row of its own, so the rows' venue ids
+  // differ; the names are what say it is one place.
   const OTHER_SELLERS_ROW = {
     id: "biletix-row",
     title: "Baturay Özdemir - Sevgililer Günü Özel",
     start_at: "2027-02-14T18:00:00+00:00",
     source_url: "https://www.biletix.com/etkinlik/5KF01/DIYARBAKIR/tr",
   };
+  const IN_THE_HALL = { name: "Sezai Karakoç Kültür ve Kongre Merkezi" };
   const LISTING: UpsertScrapedEventInput = {
     ...INPUT,
     title: "Baturay Özdemir - Maskara",
     start_at: "2027-02-14T18:00:00.000Z",
-    venue_id: "sezai-karakoc",
+    venue_id: "bubilets-row-for-the-hall",
     source_url: "https://www.bubilet.com.tr/diyarbakir/etkinlik/baturay-ozdemir-maskara",
   };
+  const ITS_VENUE = "Diyarbakır Sezai Karakoç Kültür ve Kongre Merkezi";
 
   test("writes the other seller's row when hour and venue are the same", async () => {
     const { client, calls } = fakeSupabase({
       existing: null,
       sameTimeRows: [OTHER_SELLERS_ROW],
-      sameDayRows: [{ ...OTHER_SELLERS_ROW, venue_id: "sezai-karakoc" }],
+      sameDayRows: [{ ...OTHER_SELLERS_ROW, venue: IN_THE_HALL }],
+      venueName: ITS_VENUE,
     });
     const result = await upsertScrapedEvent(client, LISTING);
 
     assert.deepEqual(result, { action: "updated", id: "biletix-row" });
     assert.equal(calls.some((c) => c.op === "insert"), false);
-    // The start is the same instant, so the stored end time is left alone.
     const update = calls.find((c) => c.op === "update")!;
     assert.equal(update.payload?.title, undefined);
+    // Its own venue is asked for by id, and nothing else about venues.
+    const venueLookups = calls.filter((c) => c.table === "venues");
+    assert.deepEqual(venueLookups.map((c) => c.filters), [{ id: "bubilets-row-for-the-hall" }]);
   });
 
   test("stays a row of its own when the other one is in another venue", async () => {
     const { client, calls } = fakeSupabase({
       existing: null,
       sameTimeRows: [OTHER_SELLERS_ROW],
-      sameDayRows: [{ ...OTHER_SELLERS_ROW, venue_id: "mordem" }],
+      sameDayRows: [{ ...OTHER_SELLERS_ROW, venue: { name: "Diyarbakır Mordem Sanat Merkezi" } }],
+      venueName: ITS_VENUE,
     });
     const result = await upsertScrapedEvent(client, LISTING);
 
     assert.equal(result.action, "inserted");
     assert.equal(calls.some((c) => c.op === "update"), false);
+  });
+
+  test("stays a row of its own when it comes without a venue", async () => {
+    const { client, calls } = fakeSupabase({
+      existing: null,
+      sameTimeRows: [OTHER_SELLERS_ROW],
+      sameDayRows: [{ ...OTHER_SELLERS_ROW, venue: IN_THE_HALL }],
+    });
+    const result = await upsertScrapedEvent(client, { ...LISTING, venue_id: null });
+
+    assert.equal(result.action, "inserted");
+    assert.equal(calls.some((c) => c.table === "venues"), false);
+  });
+
+  test("a failed venue lookup is reported as an error, not silently inserted", async () => {
+    const { client, calls } = fakeSupabase({
+      existing: null,
+      sameTimeRows: [OTHER_SELLERS_ROW],
+      sameDayRows: [{ ...OTHER_SELLERS_ROW, venue: IN_THE_HALL }],
+      venueError: { message: "boom" },
+    });
+    const result = await upsertScrapedEvent(client, LISTING);
+
+    assert.equal(result.action, "error");
+    assert.equal(calls.some((c) => c.op === "insert"), false);
   });
 });
 

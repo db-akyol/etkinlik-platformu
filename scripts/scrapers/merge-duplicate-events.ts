@@ -16,6 +16,11 @@
  * supabase/migrations/0002_admin_users_and_favorites.sql) means a duplicate
  * someone favorited just quietly loses that one favorite, not an error.
  *
+ * Only events still ahead are looked at (`stillAhead`). A past one is on no
+ * listing a visitor sees and no scrape writes it again, so merging it
+ * changes nothing on the site, and a merge that was wrong could not be put
+ * right by the next run.
+ *
  * Defaults to a DRY RUN — prints every cluster it would merge and does
  * nothing else. Pass --apply to actually delete.
  *
@@ -38,6 +43,10 @@ import { fileURLToPath } from "node:url";
 import { getSupabaseAdmin } from "./lib/supabase-admin";
 import { istanbulCalendarDate, sameDayCrossSourceMatch } from "./lib/normalize";
 
+/** A stored event as this script reads it: with its venue's name. */
+const CANDIDATE_SELECT = "id, title, start_at, created_at, source_url, venue:venues(name)" as const;
+type CandidateRow = Omit<DuplicateCandidateEvent, "venue_name"> & { venue: { name: string } | null };
+
 export interface DuplicateCandidateEvent {
   id: string;
   title: string;
@@ -45,7 +54,12 @@ export interface DuplicateCandidateEvent {
   created_at: string;
   source_url: string | null;
   /** Asked for by one rule only: one act's show under two names (normalize.ts). */
-  venue_id: string | null;
+  venue_name: string | null;
+}
+
+/** The events a merge may touch: those that have not started before `now`. */
+export function stillAhead(events: DuplicateCandidateEvent[], now: Date): DuplicateCandidateEvent[] {
+  return events.filter((event) => Date.parse(event.start_at) >= now.getTime());
 }
 
 /** Groups events sharing an Istanbul calendar day into clusters of mutually
@@ -104,7 +118,7 @@ async function main() {
 
   const { data, error } = await supabase
     .from("events")
-    .select("id, title, start_at, created_at, source_url, venue_id")
+    .select<typeof CANDIDATE_SELECT, CandidateRow>(CANDIDATE_SELECT)
     .order("start_at", { ascending: true });
 
   if (error) {
@@ -112,8 +126,12 @@ async function main() {
     process.exit(1);
   }
 
-  const events = (data ?? []) as DuplicateCandidateEvent[];
-  console.log(`Fetched ${events.length} event(s).`);
+  const stored: DuplicateCandidateEvent[] = (data ?? []).map(({ venue, ...row }) => ({
+    ...row,
+    venue_name: venue?.name ?? null,
+  }));
+  const events = stillAhead(stored, new Date());
+  console.log(`Fetched ${stored.length} event(s), ${events.length} of them still ahead.`);
 
   const clusters = clusterDuplicates(events);
   if (clusters.length === 0) {

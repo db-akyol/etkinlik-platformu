@@ -1,3 +1,5 @@
+import { venueSlug } from "../../../lib/venue-pages";
+
 /**
  * Collapses whitespace (including stray `\r\n` some sources embed mid-string)
  * and trims. Applied to every title/venue/description a parser extracts so
@@ -218,8 +220,12 @@ export interface DedupListing {
   title: string;
   start_at: string;
   source_url: string | null;
-  /** The venue's row, where the caller knows it; only `sameActUnderTwoNames` asks. */
-  venue_id?: string | null;
+  /**
+   * The venue as its row names it, where the caller knows it; only
+   * `sameActUnderTwoNames` asks. A name and not the row's id: each spelling
+   * of a hall is a row of its own (lib/venue-pages.ts).
+   */
+  venue_name?: string | null;
 }
 
 /** Shortest act the rule below goes by: "DJ" before a dash names nobody. */
@@ -258,13 +264,19 @@ function siteOf(url: string | null): string | null {
  * What the two do share is taken instead, and all of it is required: the
  * same act before the dash, the same instant, the same venue, and two
  * different sellers' sites. An act is not on two stages at once. With any of
- * it different or not known (another hour, a venue that was not resolved,
- * two pages of one seller, which may be two things it sells for one evening)
- * the listings stay apart.
+ * it different or not known (another hour, an event without a venue, two
+ * pages of one seller, which may be two things it sells for one evening) the
+ * listings stay apart.
+ *
+ * The venue matters because what stands before the dash is not always an
+ * act: "Yılbaşı Özel - …" is two parties in two places on one night. It is
+ * the same venue when the site puts both spellings on one venue page
+ * (`venueSlug`); the two rows of this pair carried two venue ids, the
+ * sellers writing the hall with and without the city in front.
  */
 function sameActUnderTwoNames(a: DedupListing, b: DedupListing): boolean {
   if (Date.parse(a.start_at) !== Date.parse(b.start_at)) return false;
-  if (!a.venue_id || a.venue_id !== b.venue_id) return false;
+  if (!a.venue_name || !b.venue_name || venueSlug(a.venue_name) !== venueSlug(b.venue_name)) return false;
   const siteA = siteOf(a.source_url);
   const siteB = siteOf(b.source_url);
   if (siteA === null || siteB === null || siteA === siteB) return false;

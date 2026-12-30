@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { clusterDuplicates, type DuplicateCandidateEvent } from "./merge-duplicate-events";
+import { clusterDuplicates, stillAhead, type DuplicateCandidateEvent } from "./merge-duplicate-events";
 
 function event(overrides: Partial<DuplicateCandidateEvent> & { id: string }): DuplicateCandidateEvent {
   return {
@@ -9,7 +9,7 @@ function event(overrides: Partial<DuplicateCandidateEvent> & { id: string }): Du
     start_at: "2026-09-18T17:00:00.000Z",
     created_at: "2026-01-01T00:00:00.000Z",
     source_url: null,
-    venue_id: null,
+    venue_name: null,
     ...overrides,
   };
 }
@@ -115,5 +115,21 @@ describe("clusterDuplicates", () => {
   test("ignores a lone event with no match at its start_at", () => {
     const clusters = clusterDuplicates([event({ id: "a", title: "Solo Event" })]);
     assert.deepEqual(clusters, []);
+  });
+});
+
+describe("stillAhead", () => {
+  // A past event is on no listing and no scrape writes it again: a merge
+  // there shows nowhere, and a wrong one would stay wrong.
+  test("leaves out what has already started", () => {
+    const past = event({ id: "past", start_at: "2026-12-27T08:30:00+00:00" });
+    const tonight = event({ id: "tonight", start_at: "2026-12-30T19:00:00+00:00" });
+    const ahead = event({ id: "ahead", start_at: "2027-02-14T18:00:00+00:00" });
+
+    const kept = stillAhead([past, tonight, ahead], new Date("2026-12-30T19:00:00.000Z"));
+    assert.deepEqual(
+      kept.map((e) => e.id),
+      ["tonight", "ahead"],
+    );
   });
 });

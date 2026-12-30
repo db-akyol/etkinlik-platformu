@@ -275,17 +275,18 @@ describe("sameDayCrossSourceMatch", () => {
 describe("sameDayCrossSourceMatch — one act's show under two names", () => {
   // Live on 2026-12-30: the same evening, hour, hall and price, and two
   // cards, because the two sellers call the show differently after the dash.
+  // They spell the hall differently as well, which makes it two venue rows.
   const biletix = {
     title: "Baturay Özdemir - Sevgililer Günü Özel",
     start_at: "2027-02-14T18:00:00+00:00",
     source_url: "https://www.biletix.com/etkinlik/5KF01/DIYARBAKIR/tr",
-    venue_id: "sezai-karakoc",
+    venue_name: "Sezai Karakoç Kültür ve Kongre Merkezi",
   };
   const bubilet = {
     title: "Baturay Özdemir - Maskara",
     start_at: "2027-02-14T18:00:00.000Z",
     source_url: "https://www.bubilet.com.tr/diyarbakir/etkinlik/baturay-ozdemir-maskara",
-    venue_id: "sezai-karakoc",
+    venue_name: "Diyarbakır Sezai Karakoç Kültür ve Kongre Merkezi",
   };
 
   test("matches the same act at the same instant and venue on two sellers' sites", () => {
@@ -298,9 +299,10 @@ describe("sameDayCrossSourceMatch — one act's show under two names", () => {
   });
 
   test("does not match in another venue, or when a venue is not known", () => {
-    assert.equal(sameDayCrossSourceMatch(biletix, { ...bubilet, venue_id: "mordem" }), false);
-    assert.equal(sameDayCrossSourceMatch(biletix, { ...bubilet, venue_id: null }), false);
-    assert.equal(sameDayCrossSourceMatch({ ...biletix, venue_id: null }, { ...bubilet, venue_id: null }), false);
+    const elsewhere = { ...bubilet, venue_name: "Diyarbakır Mordem Sanat Merkezi" };
+    assert.equal(sameDayCrossSourceMatch(biletix, elsewhere), false);
+    assert.equal(sameDayCrossSourceMatch(biletix, { ...bubilet, venue_name: null }), false);
+    assert.equal(sameDayCrossSourceMatch({ ...biletix, venue_name: null }, { ...bubilet, venue_name: null }), false);
   });
 
   test("does not match two pages of one seller", () => {
