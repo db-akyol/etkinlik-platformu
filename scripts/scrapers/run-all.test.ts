@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
 import {
+  countedWhenUnreachable,
   findSilentFailures,
   judgedSources,
   namedEventIds,
@@ -134,6 +135,27 @@ describe("trackUnreachable", () => {
 
   test("drops sources that are no longer registered", () => {
     assert.deepEqual(trackUnreachable({ "eski kaynak": 3 }, [], ["biletix"]).counts, {});
+  });
+});
+
+describe("countedWhenUnreachable", () => {
+  const SOURCES = [{ name: "biletix.com" }, { name: "Dicle Üniversitesi", readElsewhere: true }];
+
+  test("counts every source but the ones another machine reads as well", () => {
+    assert.deepEqual(countedWhenUnreachable(SOURCES), ["biletix.com"]);
+  });
+
+  // The university answers only from inside the country and is read from
+  // there every day. Until 2026-12-30 the runner's own failure to reach it
+  // still failed a run a week, for an outage nobody could do anything about.
+  test("so a source read elsewhere never fails a run, however long it stays away", () => {
+    let counts: Record<string, number> = { "Dicle Üniversitesi": 39 };
+    for (let run = 0; run < UNREACHABLE_RUNS_BEFORE_FAILURE + 2 * UNREACHABLE_REMINDER_EVERY_RUNS; run++) {
+      const result = trackUnreachable(counts, ["Dicle Üniversitesi"], countedWhenUnreachable(SOURCES));
+      assert.deepEqual(result.failing, []);
+      counts = result.counts;
+    }
+    assert.deepEqual(counts, {});
   });
 });
 

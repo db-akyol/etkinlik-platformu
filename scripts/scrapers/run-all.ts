@@ -88,6 +88,13 @@ interface RegisteredParser {
    * somewhere else (the university, from the project owner's machine).
    */
   judged?: { hosts: string[]; everySession: boolean; wholeListing: boolean };
+  /**
+   * Set when another machine reads this source as well, so that not
+   * reaching it from here loses nothing: the run says so in its log, and
+   * neither counts it nor, in time, fails for it (countedWhenUnreachable).
+   * Take it away when that other machine stops.
+   */
+  readElsewhere?: boolean;
 }
 
 const PARSERS: RegisteredParser[] = [
@@ -129,8 +136,11 @@ const PARSERS: RegisteredParser[] = [
   // home match yet, nothing upcoming is a correct result.
   { name: "tff.org (Amedspor maçları)", run: runAmedsporTff, minExpected: 0 },
   // Zero: outside term time the university lists little, and only
-  // activities with a stated hour are kept.
-  { name: "Dicle Üniversitesi", run: runDicleUniversitesi, minExpected: 0 },
+  // activities with a stated hour are kept. Its server answers only from
+  // inside the country: a daily task on the project owner's computer reads
+  // it (docs/session-handoff.md), and the run here keeps trying in case
+  // that changes.
+  { name: "Dicle Üniversitesi", run: runDicleUniversitesi, minExpected: 0, readElsewhere: true },
 ];
 
 /**
@@ -350,6 +360,14 @@ export function trackUnreachable(
   return { counts, failing };
 }
 
+/**
+ * The sources whose unreachable runs are counted, and in time fail a run:
+ * every one but those another machine reads as well.
+ */
+export function countedWhenUnreachable(parsers: { name: string; readElsewhere?: boolean }[]): string[] {
+  return parsers.filter((parser) => !parser.readElsewhere).map((parser) => parser.name);
+}
+
 /** What one run leaves for the next. */
 export interface ScrapeState {
   /** How many runs in a row each source has been unreachable, by name. */
@@ -481,16 +499,16 @@ async function main() {
     for (const problem of silentFailures) console.error(`  ${problem}`);
   }
 
-  const { counts, failing } = trackUnreachable(
-    state.unreachable,
-    unreachable,
-    PARSERS.map((parser) => parser.name),
-  );
+  const { counts, failing } = trackUnreachable(state.unreachable, unreachable, countedWhenUnreachable(PARSERS));
   if (stateFile) {
     const next: ScrapeState = { unreachable: counts, withdrawnSince: withdrawn.since };
     writeFileSync(stateFile, JSON.stringify(next));
   }
   for (const name of unreachable) {
+    if (counts[name] === undefined) {
+      console.log(`${name} could not be reached from here. Another machine reads it as well, so it is not counted.`);
+      continue;
+    }
     // ::warning:: shows on the run's summary page without failing it.
     console.log(
       `::warning::${name} could not be reached, ${counts[name]} run(s) in a row.`,
