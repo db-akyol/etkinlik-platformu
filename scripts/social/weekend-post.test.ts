@@ -54,13 +54,26 @@ describe("buildWeekendPost", () => {
     assert.equal(post.days[1].items[0].price, "1.500 TL");
   });
 
-  test("shows a play with two sessions on a day once, at its first hour", () => {
+  // The line used to give the first hour only: the New Year post of
+  // 2026-12-30 was about to say "15:00 Nalınlar" for a day with a 20:00
+  // performance as well.
+  test("shows a play with two sessions on a day once, with both hours", () => {
     const post = buildWeekendPost(
       [event("Pinokyo", "2026-12-13T13:00:00.000Z"), event("Pinokyo", "2026-12-13T10:00:00.000Z")],
       "2026-12-12",
       "2026-12-13",
     );
-    assert.deepEqual(post.days.map((day) => day.items.map((item) => item.time)), [["13:00"]]);
+    assert.deepEqual(post.days.map((day) => day.items.map((item) => item.time)), [["13:00 · 16:00"]]);
+    assert.equal(post.total, 1);
+  });
+
+  test("keeps the hours of another day off the line", () => {
+    const post = buildWeekendPost(
+      [event("Pinokyo", "2026-12-12T10:00:00.000Z"), event("Pinokyo", "2026-12-13T13:00:00.000Z")],
+      "2026-12-12",
+      "2026-12-13",
+    );
+    assert.deepEqual(post.days.map((day) => day.items.map((item) => item.time)), [["13:00"], ["16:00"]]);
   });
 });
 

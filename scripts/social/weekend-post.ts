@@ -78,6 +78,7 @@ export interface PostItem {
   image: string | null;
   /** An Amedspor match, which has no poster: shown with the club's crest. */
   match: boolean;
+  /** "20:00", or every hour of the day's sessions: "15:00 · 20:00". */
   time: string;
   title: string;
   venue: string | null;
@@ -209,7 +210,7 @@ export interface WeekendPost {
 /**
  * One line per show per day, soonest first — the same grouping as the
  * site's weekend page, so a play with a matinee and an evening show is one
- * line (at its first hour) rather than two. A "free" post keeps only the
+ * line (giving both hours) rather than two. A "free" post keeps only the
  * events whose price says so; an unknown price is not free.
  */
 export function buildWeekendPost(
@@ -222,20 +223,23 @@ export function buildWeekendPost(
   const groups = groupSessions(kind === "free" ? events.filter((event) => isFreePrice(event.price)) : events);
   const days: PostDay[] = [];
   for (let key = from; key <= to; key = addCalendarDays(key, 1)) {
-    const sessions = groups
+    const lines = groups
       .flatMap((group) => {
-        const session = group.sessions.find((s) => istanbulDayKey(s.start_at) === key);
-        return session ? [session] : [];
+        const onDay = group.sessions
+          .filter((s) => istanbulDayKey(s.start_at) === key)
+          .sort((a, b) => a.start_at.localeCompare(b.start_at));
+        if (onDay.length === 0) return [];
+        return [{ session: onDay[0], hours: [...new Set(onDay.map((s) => formatEventTime(s.start_at)))] }];
       })
-      .sort((a, b) => a.start_at.localeCompare(b.start_at));
-    if (sessions.length === 0) continue;
+      .sort((a, b) => a.session.start_at.localeCompare(b.session.start_at));
+    if (lines.length === 0) continue;
     days.push({
       key,
       label: formatDayLong(key),
-      items: sessions.map((session) => ({
+      items: lines.map(({ session, hours }) => ({
         image: session.image_url,
         match: !session.image_url && (session.source_url?.startsWith(TFF_MATCH_URL_PREFIX) ?? false),
-        time: formatEventTime(session.start_at),
+        time: hours.join(" · "),
         title: splitEventTitle(session.title).title,
         venue: session.venue ? venueDisplayName(session.venue.name) : null,
         price: formatEventPrice(session.price),
