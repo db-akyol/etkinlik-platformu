@@ -10,6 +10,7 @@ import { serializeJsonLd, venueMetaDescription, venuePageTitle } from "@/lib/eve
 import { getSiteUrl } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase/server";
 import { getVenuesWithEvents } from "@/lib/venue-data";
+import { venueOtherName } from "@/lib/venue-pages";
 
 // The scraper writes straight to Supabase, so every request reads current data.
 export const dynamic = "force-dynamic";
@@ -76,6 +77,7 @@ export default async function VenuePage({ params }: { params: Promise<PageParams
   const groups = groupSessions(venue.events);
   const address = venue.venues.find((row) => row.address)?.address ?? null;
   const located = venue.venues.find((row) => row.lat != null && row.lng != null);
+  const otherName = venueOtherName(venue.name);
 
   return (
     <div className="mx-auto w-full max-w-[90rem] flex-1 px-4 pb-10 sm:px-6 lg:px-8 2xl:max-w-[104rem]">
@@ -86,6 +88,7 @@ export default async function VenuePage({ params }: { params: Promise<PageParams
             "@context": "https://schema.org",
             "@type": "EventVenue",
             name: venue.name,
+            ...(otherName ? { alternateName: otherName.name } : {}),
             url: `${getSiteUrl()}/mekan/${venue.slug}`,
             address: {
               "@type": "PostalAddress",
@@ -118,6 +121,7 @@ export default async function VenuePage({ params }: { params: Promise<PageParams
           {venue.name}, Diyarbakır&apos;da yaklaşan konserler, oyunlar ve gösteriler. Liste günde iki kez
           güncellenir.
         </p>
+        {otherName && <p className="max-w-2xl text-sm text-muted">{otherName.note}</p>}
       </div>
 
       {groups.length === 0 ? (

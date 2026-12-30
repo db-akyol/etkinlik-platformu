@@ -234,6 +234,17 @@ describe("matchesSearch", () => {
     assert.equal(matchesSearch(play, "çand amed"), true);
   });
 
+  test("finds an event at the main hall by the hall's other name", () => {
+    const concert = { title: "Konser", description: null, venue: { name: "Diyarbakır Sezai Karakoç KKM" } };
+    assert.equal(matchesSearch(concert, "çand amed"), true);
+    assert.equal(matchesSearch(concert, "ÇAND AMED KÜLTÜR"), true);
+  });
+
+  test("finds nothing at another venue by it", () => {
+    const concert = { title: "Konser", description: null, venue: { name: "Mordem Sanat Merkezi" } };
+    assert.equal(matchesSearch(concert, "çand amed"), false);
+  });
+
   test("looks in the title and the description, ignoring case the Turkish way", () => {
     assert.equal(matchesSearch(play, "XEWNA"), true);
     assert.equal(matchesSearch(play, "ŞEHİR TİYATROSU"), true);

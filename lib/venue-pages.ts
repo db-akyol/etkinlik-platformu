@@ -45,6 +45,8 @@ function slugify(input: string): string {
  */
 type KnownVenue = { key: string; name: string; replaced?: true };
 
+const MAIN_HALL = "Sezai Karakoç Kültür ve Kongre Merkezi";
+
 const KNOWN_VENUES: KnownVenue[] = [
   // The city theatre's stage, inside the main hall and named with it
   // ("Sezai Karakoç Kültür Merkezi - Mehmet Emin Yalçınkaya Sahnesi"), so it
@@ -56,9 +58,9 @@ const KNOWN_VENUES: KnownVenue[] = [
   // "ÇANDAMED/SEZAİ KARAKOÇ …". It had a page of its own beside the hall's;
   // the hall keeps the name the ticket sellers use, which is the one people
   // search for (the project owner's choice, 2026-12-30).
-  { key: "cand-amed", name: "Sezai Karakoç Kültür ve Kongre Merkezi", replaced: true },
-  { key: "candamed", name: "Sezai Karakoç Kültür ve Kongre Merkezi", replaced: true },
-  { key: "sezai-karakoc", name: "Sezai Karakoç Kültür ve Kongre Merkezi" },
+  { key: "cand-amed", name: MAIN_HALL, replaced: true },
+  { key: "candamed", name: MAIN_HALL, replaced: true },
+  { key: "sezai-karakoc", name: MAIN_HALL },
   { key: "holly-stone", name: "Holly Stone Performance Hall" },
   // Misspelt on one of the ticket seller's event pages.
   { key: "moderm", name: "Mordem Sanat Merkezi", replaced: true },
@@ -80,6 +82,25 @@ const KNOWN_VENUES: KnownVenue[] = [
   { key: "dicle-uni", name: "Dicle Üniversitesi" },
 ];
 
+/**
+ * A second name a venue goes by, for its page to mention: someone who knows
+ * the place by that name can then tell it is the same one, and a search for
+ * the name can find the page. `note` is the line the page shows. Keyed by
+ * the venue's own name. A misspelling is not a second name.
+ */
+const OTHER_NAMES = new Map<string, { name: string; note: string }>([
+  // The municipality's name for the building (see KNOWN_VENUES). The page
+  // stays under the sellers' name and says this in a line: the project
+  // owner's choice, 2026-12-30.
+  [
+    MAIN_HALL,
+    {
+      name: "Çand Amed Kültür ve Kongre Merkezi",
+      note: "Belediye duyurularında Çand Amed Kültür ve Kongre Merkezi olarak geçer.",
+    },
+  ],
+]);
+
 function knownVenue(name: string): KnownVenue | undefined {
   const folded = slugify(name);
   return KNOWN_VENUES.find((venue) => folded.includes(venue.key));
@@ -99,6 +120,14 @@ export function venueDisplayName(name: string): string {
 
 export function venueSlug(name: string): string {
   return slugify(venueDisplayName(name));
+}
+
+/**
+ * The second name of the venue this spelling belongs to, with the line its
+ * page shows; null for a venue with one name.
+ */
+export function venueOtherName(name: string): { name: string; note: string } | null {
+  return OTHER_NAMES.get(venueDisplayName(name)) ?? null;
 }
 
 /**

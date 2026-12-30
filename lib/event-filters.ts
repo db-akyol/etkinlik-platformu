@@ -6,7 +6,7 @@
  * without rendering a page (see lib/event-filters.test.ts).
  */
 import { istanbulLocalToUtcIso, istanbulTodayDateString } from "@/lib/istanbul-time";
-import { venueDisplayName } from "@/lib/venue-pages";
+import { venueDisplayName, venueOtherName } from "@/lib/venue-pages";
 
 /** The URL search params the listing understands. */
 export type ListingParams = {
@@ -182,10 +182,12 @@ export function parsePriceTL(price: string | null): number | null {
  * or the venue's name, ignoring case the Turkish way. No text keeps
  * everything.
  *
- * The venue counts under two names: the one its source gave it, and the one
- * its page and the cards carry (venueDisplayName), which can be another
- * altogether. The municipality's "Çand Amed Kültür ve Kongre Merkezi" is
- * shown as the main hall, and a search for the hall has to find it.
+ * The venue counts under every name it has: the one its source gave it, the
+ * one its page and the cards carry (venueDisplayName), which can be another
+ * altogether, and the second name its page mentions, if there is one. The
+ * municipality's "Çand Amed Kültür ve Kongre Merkezi" is shown as the main
+ * hall: a search for the hall has to find its events, and a search for
+ * "Çand Amed" every event in the hall, not the two that source listed.
  */
 export function matchesSearch(
   event: { title: string; description: string | null; venue: { name: string } | null },
@@ -194,7 +196,8 @@ export function matchesSearch(
   const needle = q?.toLocaleLowerCase("tr-TR");
   if (!needle) return true;
   const venue = event.venue?.name;
-  return [event.title, event.description, venue, venue && venueDisplayName(venue)].some((field) =>
+  const names = venue ? [venue, venueDisplayName(venue), venueOtherName(venue)?.name] : [];
+  return [event.title, event.description, ...names].some((field) =>
     field?.toLocaleLowerCase("tr-TR").includes(needle),
   );
 }

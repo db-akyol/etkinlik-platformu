@@ -5,7 +5,14 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { eventPageVenueName, groupVenues, movedVenueSlug, venueDisplayName, venueSlug } from "./venue-pages";
+import {
+  eventPageVenueName,
+  groupVenues,
+  movedVenueSlug,
+  venueDisplayName,
+  venueOtherName,
+  venueSlug,
+} from "./venue-pages";
 
 describe("venueSlug", () => {
   test("folds Turkish letters", () => {
@@ -178,6 +185,42 @@ describe("eventPageVenueName", () => {
 
   test("names a misspelt venue rightly", () => {
     assert.equal(eventPageVenueName("Moderm Sanat Merkezi"), "Mordem Sanat Merkezi");
+  });
+});
+
+// The main hall goes by two names: the ticket sellers', which its page
+// carries, and the municipality's. The page says so in a line (the project
+// owner's choice, 2026-12-30), so that someone who knows the building by the
+// other name can tell it is the same one, and a search for that name can
+// find the page.
+describe("venueOtherName", () => {
+  const other = "Çand Amed Kültür ve Kongre Merkezi";
+
+  test("gives the main hall the municipality's name for it", () => {
+    assert.equal(venueOtherName("Sezai Karakoç Kültür ve Kongre Merkezi")?.name, other);
+  });
+
+  test("gives it for any spelling of the hall", () => {
+    assert.equal(venueOtherName("Diyarbakır Sezai Karakoç KKM")?.name, other);
+    assert.equal(venueOtherName("ÇANDAMED/SEZAİ KARAKOÇ KÜLTÜR VE KONGRE MERKEZİ")?.name, other);
+  });
+
+  test("comes with a sentence for the page, which says the name", () => {
+    assert.ok(venueOtherName("Sezai Karakoç Kültür ve Kongre Merkezi")?.note.includes(other));
+  });
+
+  test("gives nothing for a venue with one name", () => {
+    assert.equal(venueOtherName("Babel Terrace"), null);
+    assert.equal(venueOtherName("Holly Stone Performance Hall Diyarbakır"), null);
+  });
+
+  test("does not take a misspelling for a name", () => {
+    assert.equal(venueOtherName("Moderm Sanat Merkezi"), null);
+    assert.equal(venueOtherName("Mordem Sanat Merkezi"), null);
+  });
+
+  test("gives nothing for the city theatre's stage inside the hall", () => {
+    assert.equal(venueOtherName("Sezai Karakoç Kültür Merkezi - Mehmet Emin Yalçınkaya Sahnesi"), null);
   });
 });
 
