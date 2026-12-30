@@ -381,6 +381,70 @@ describe("upsertScrapedEvent — updating an existing event", () => {
     assert.equal(update.payload!.description, "Güncellendi.");
     assert.equal(update.payload!.source_type, "scraped");
   });
+
+  // 2026-12-30: the municipality lists its plays without a price or an end
+  // time, and runs after the ticket seller that gives both. Every run left
+  // "Tartuffe" without the price, the venue and the end time it had just
+  // been given.
+  test("leaves alone what this source does not say", async () => {
+    const { client, calls } = fakeSupabase({ existing: { id: "event-uuid" } });
+    await upsertScrapedEvent(client, {
+      ...INPUT,
+      description: null,
+      end_at: null,
+      venue_id: null,
+      category_id: null,
+      price: null,
+      image_url: null,
+    });
+
+    const update = calls.find((c) => c.op === "update")!;
+    for (const field of ["description", "end_at", "venue_id", "category_id", "price", "image_url", "created_by"]) {
+      assert.ok(!(field in update.payload!), `update payload must not empty \`${field}\``);
+    }
+    assert.equal(update.payload!.source_url, INPUT.source_url);
+    assert.equal(update.payload!.start_at, INPUT.start_at);
+  });
+
+  // The one empty field an update still writes. A row found on the same day
+  // under another hour (the cross-source fallback) takes this source's
+  // start; the end stored with the old start could fall before the new one.
+  test("empties an end time that came with another start", async () => {
+    const { client, calls } = fakeSupabase({
+      existing: null,
+      sameTimeRows: [],
+      sameDayRows: [
+        {
+          id: "existing-uuid",
+          title: "Dedublüman",
+          start_at: "2026-09-18T17:00:00+00:00",
+          source_url: "https://www.biletix.com/etkinlik/x",
+        },
+      ],
+    });
+    await upsertScrapedEvent(client, {
+      ...INPUT,
+      title: "Dedublüman Konseri",
+      start_at: "2026-09-18T19:30:00.000Z",
+      end_at: null,
+      price: null,
+      source_url: "https://www.bubilet.com.tr/diyarbakir/etkinlik/dedubluman-konseri",
+    });
+
+    const update = calls.find((c) => c.op === "update")!;
+    assert.ok("end_at" in update.payload!, "the end stored with the old start must not stay");
+    assert.equal(update.payload!.end_at, null);
+    assert.ok(!("price" in update.payload!), "the rest this source does not say stays as it is");
+  });
+
+  test("still writes an empty field when the event is new", async () => {
+    const { client, calls } = fakeSupabase();
+    await upsertScrapedEvent(client, { ...INPUT, price: null, end_at: null });
+
+    const insert = calls.find((c) => c.op === "insert")!;
+    assert.equal(insert.payload!.price, null);
+    assert.equal(insert.payload!.end_at, null);
+  });
 });
 
 describe("upsertScrapedEvent — error handling", () => {

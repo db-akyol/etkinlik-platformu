@@ -127,13 +127,16 @@ export function listedSourceUrls(): ReadonlySet<string> {
  * Finds an existing row matching `title`/`start_at`, exact first, then
  * falling back to a normalized-title comparison among rows at the same
  * `start_at` — see the file header's "Fallback lookup" section.
+ *
+ * `startAt` is given for a row found under another start than the one asked
+ * for (the same-day fallback): that row's own.
  */
 async function findExistingEvent(
   supabase: SupabaseAdminClient,
   title: string,
   startAt: string,
   sourceUrl: string | null,
-): Promise<{ id: string } | null | { error: unknown }> {
+): Promise<{ id: string; startAt?: string } | null | { error: unknown }> {
   const { data: exact, error: exactError } = await supabase
     .from("events")
     .select("id")
@@ -175,7 +178,9 @@ async function findExistingEvent(
     ),
   );
 
-  return crossSourceMatch ? { id: crossSourceMatch.id as string } : null;
+  return crossSourceMatch
+    ? { id: crossSourceMatch.id as string, startAt: crossSourceMatch.start_at as string }
+    : null;
 }
 
 export async function upsertScrapedEvent(
@@ -213,7 +218,24 @@ export async function upsertScrapedEvent(
     // scrape order. Whichever source's wording was inserted first wins
     // permanently. (For an exact match this is a no-op: the strings are
     // already identical.)
-    const { status: _status, title: _title, ...updateFields } = payload;
+    //
+    // And nothing this source left empty: an empty field is a source that
+    // does not say, not one that says "none". Every source that lists the
+    // event writes the same row, in the order run-all.ts runs them, so the
+    // last one would otherwise wipe what an earlier one knew. Seen
+    // 2026-12-30: the municipality gives no price and no end time for its
+    // plays and runs after the ticket seller that gives both, and every run
+    // ended with them gone again.
+    //
+    // One empty field is still written: the end time, when the row was found
+    // under another start. The stored end came with the start it replaces
+    // and could fall before the new one.
+    const { status: _status, title: _title, ...content } = payload;
+    const startMoved =
+      existing.startAt !== undefined && Date.parse(existing.startAt) !== Date.parse(payload.start_at);
+    const updateFields = Object.fromEntries(
+      Object.entries(content).filter(([field, value]) => value !== null || (field === "end_at" && startMoved)),
+    ) as Partial<typeof content>;
     const { error: updateError } = await supabase
       .from("events")
       .update(updateFields)
