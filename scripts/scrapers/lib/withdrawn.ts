@@ -10,9 +10,9 @@
  * remove-events.ts).
  *
  * "Listed" means written during this run by any source (upsert-event.ts
- * remembers the rows it writes): two sources selling the same show share
- * one row, which carries the link of whichever stored it first, and the
- * other one still listing it is enough.
+ * remembers the rows it writes): two sources listing the same show share
+ * one row, which carries the link of one of them only (upsert-event.ts says
+ * which), and the other one still listing it is enough.
  *
  * How much a source's silence says depends on how its scraper reads it,
  * and there are two things a run can fail to see. A session of an event

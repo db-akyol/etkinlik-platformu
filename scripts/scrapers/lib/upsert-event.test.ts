@@ -38,10 +38,11 @@ interface RecordedCall {
  * upsert-event.ts actually uses. Three different `select()` shapes are
  * exercised:
  *
- *   - `.select("id").eq(...).eq(...).maybeSingle()` — the exact-match lookup.
- *   - `.select("id, title").eq("start_at", ...)` awaited directly (no
- *     `.maybeSingle()`) — the same-start_at fuzzy fallback, which wants every
- *     row at that timestamp.
+ *   - `.select("id, source_url").eq(...).eq(...).maybeSingle()` — the
+ *     exact-match lookup.
+ *   - `.select("id, title, source_url").eq("start_at", ...)` awaited directly
+ *     (no `.maybeSingle()`) — the same-start_at fuzzy fallback, which wants
+ *     every row at that timestamp.
  *   - `.select("id, title, start_at, source_url").gte(...).lte(...)` awaited
  *     directly — the same-calendar-day, cross-source fallback.
  *
@@ -50,9 +51,9 @@ interface RecordedCall {
  * mimicked here via `.then()`.
  */
 function fakeSupabase(opts: {
-  existing?: { id: string } | null;
+  existing?: { id: string; source_url?: string | null } | null;
   selectError?: unknown;
-  sameTimeRows?: { id: string; title: string }[];
+  sameTimeRows?: { id: string; title: string; source_url?: string | null }[];
   sameTimeError?: unknown;
   sameDayRows?: { id: string; title: string; start_at: string; source_url: string | null }[];
   sameDayError?: unknown;
@@ -415,7 +416,9 @@ describe("upsertScrapedEvent — updating an existing event", () => {
       sameTimeRows: [],
       sameDayRows: [
         {
-          id: "existing-uuid",
+          // Its own row: the tests share one process, which is one run, and
+          // a page does not find again a row it has written in it.
+          id: "moved-start-uuid",
           title: "Dedublüman",
           start_at: "2026-09-18T17:00:00+00:00",
           source_url: "https://www.biletix.com/etkinlik/x",
@@ -444,6 +447,200 @@ describe("upsertScrapedEvent — updating an existing event", () => {
     const insert = calls.find((c) => c.op === "insert")!;
     assert.equal(insert.payload!.price, null);
     assert.equal(insert.payload!.end_at, null);
+  });
+});
+
+describe("upsertScrapedEvent — a source whose page sells no tickets", () => {
+  // Seen 2026-12-30: biletinial.com sells the city theatre's plays and the
+  // municipality lists them too, on a page with no ticket link. It runs after
+  // the seller and wrote its own link every time, so the button on eight
+  // events led to a page with nothing to buy.
+  const SELLER_PAGE = "https://biletinial.com/tr-tr/tiyatro/tartuffe-diyarbakir-sehir-tiyatrosu";
+  const TOWN_PAGE = "https://diyarbakir.bel.tr/etkinlikler/tartuffe";
+  const SELLER: UpsertScrapedEventInput = { ...INPUT, title: "Tartuffe", source_url: SELLER_PAGE };
+  const TOWN: UpsertScrapedEventInput = {
+    ...INPUT,
+    title: "TARTUFFE",
+    end_at: null,
+    price: null,
+    source_url: TOWN_PAGE,
+  };
+
+  /** The seller's turn, earlier in the same run: it lists its page. */
+  const sellerHasListed = async (page: string) => {
+    const { client } = fakeSupabase({ existing: { id: "seller-row-uuid", source_url: page } });
+    await upsertScrapedEvent(client, { ...SELLER, source_url: page });
+  };
+
+  test("leaves the link of the ticket seller that listed the show in this run", async () => {
+    await sellerHasListed(SELLER_PAGE);
+    const { client, calls } = fakeSupabase({
+      existing: null,
+      sameTimeRows: [{ id: "shared-uuid", title: "Tartuffe", source_url: SELLER_PAGE }],
+    });
+    const result = await upsertScrapedEvent(client, TOWN);
+
+    assert.deepEqual(result, { action: "updated", id: "shared-uuid" });
+    const update = calls.find((c) => c.op === "update")!;
+    assert.ok(!("source_url" in update.payload!), "the seller's link must stay on the row");
+    assert.equal(update.payload!.venue_id, TOWN.venue_id, "the rest is still written");
+  });
+
+  test("leaves it on a row found under its own wording as well", async () => {
+    await sellerHasListed(SELLER_PAGE);
+    const { client, calls } = fakeSupabase({ existing: { id: "shared-uuid", source_url: SELLER_PAGE } });
+    await upsertScrapedEvent(client, TOWN);
+
+    const update = calls.find((c) => c.op === "update")!;
+    assert.ok(!("source_url" in update.payload!));
+  });
+
+  test("the university's page counts as one too", async () => {
+    await sellerHasListed(SELLER_PAGE);
+    const { client, calls } = fakeSupabase({ existing: { id: "shared-uuid", source_url: SELLER_PAGE } });
+    await upsertScrapedEvent(client, { ...TOWN, source_url: "https://dicle.edu.tr/etkinlikler/1421?lang=tr" });
+
+    const update = calls.find((c) => c.op === "update")!;
+    assert.ok(!("source_url" in update.payload!));
+  });
+
+  // The link and the hours go together: a row that says 19:30 and leads to a
+  // page that says 20:00 would be worse than either. Found under another
+  // hour, the row is taken with both, as it always was.
+  test("takes the row, link and hours, when the two disagree on the hour", async () => {
+    await sellerHasListed(SELLER_PAGE);
+    const { client, calls } = fakeSupabase({
+      existing: null,
+      sameTimeRows: [],
+      sameDayRows: [
+        { id: "other-hour-uuid", title: "Tartuffe", start_at: "2026-09-18T17:00:00+00:00", source_url: SELLER_PAGE },
+      ],
+    });
+    const result = await upsertScrapedEvent(client, { ...TOWN, start_at: "2026-09-18T16:30:00.000Z" });
+
+    assert.deepEqual(result, { action: "updated", id: "other-hour-uuid" });
+    const update = calls.find((c) => c.op === "update")!;
+    assert.equal(update.payload!.source_url, TOWN_PAGE);
+    assert.equal(update.payload!.start_at, "2026-09-18T16:30:00.000Z");
+    assert.equal(update.payload!.end_at, null);
+  });
+
+  // What the link on the row used to do for it. A children's play at 11:00
+  // and 13:00, the seller listing the first only: the 13:00 session finds
+  // the 11:00 row on its day, under another source's link, and would move
+  // it to 13:00 — leaving the day with one session where there are two.
+  test("does not take, for a second session that day, the row its first one shares with the seller", async () => {
+    await sellerHasListed(SELLER_PAGE);
+    const first = fakeSupabase({
+      existing: null,
+      sameTimeRows: [{ id: "matinee-shared-uuid", title: "Tartuffe", source_url: SELLER_PAGE }],
+    });
+    assert.deepEqual(await upsertScrapedEvent(first.client, { ...TOWN, start_at: "2026-09-19T08:00:00.000Z" }), {
+      action: "updated",
+      id: "matinee-shared-uuid",
+    });
+
+    const second = fakeSupabase({
+      existing: null,
+      sameTimeRows: [],
+      sameDayRows: [
+        {
+          id: "matinee-shared-uuid",
+          title: "Tartuffe",
+          start_at: "2026-09-19T08:00:00+00:00",
+          source_url: SELLER_PAGE,
+        },
+      ],
+      insertedId: "second-session-uuid",
+    });
+    const result = await upsertScrapedEvent(second.client, { ...TOWN, start_at: "2026-09-19T10:00:00.000Z" });
+
+    assert.deepEqual(result, { action: "inserted", id: "second-session-uuid" });
+    assert.equal(second.calls.filter((c) => c.op === "update").length, 0);
+  });
+
+  test("still finds, under another hour, a row another of its pages wrote", async () => {
+    // Remembered for each page, not for each source: two pages of one
+    // source are two shows.
+    const otherPage = "https://diyarbakir.bel.tr/etkinlikler/tartuffe-ozel-gosterim";
+    const first = fakeSupabase({ existing: { id: "two-pages-uuid", source_url: SELLER_PAGE } });
+    await upsertScrapedEvent(first.client, { ...TOWN, source_url: otherPage, start_at: "2026-09-20T08:00:00.000Z" });
+
+    const second = fakeSupabase({
+      existing: null,
+      sameTimeRows: [],
+      sameDayRows: [
+        { id: "two-pages-uuid", title: "Tartuffe", start_at: "2026-09-20T08:00:00+00:00", source_url: SELLER_PAGE },
+      ],
+    });
+    const result = await upsertScrapedEvent(second.client, { ...TOWN, start_at: "2026-09-20T10:00:00.000Z" });
+
+    assert.deepEqual(result, { action: "updated", id: "two-pages-uuid" });
+  });
+
+  // A seller that has dropped the show, or was not read in this run, has not
+  // listed its page: the municipality's is then the one that is known to be
+  // there.
+  test("takes the row over when the page it links to was not listed in this run", async () => {
+    const dropped = "https://biletinial.com/tr-tr/tiyatro/a-show-the-seller-no-longer-lists";
+    const { client, calls } = fakeSupabase({ existing: { id: "shared-uuid", source_url: dropped } });
+    await upsertScrapedEvent(client, TOWN);
+
+    const update = calls.find((c) => c.op === "update")!;
+    assert.equal(update.payload!.source_url, TOWN_PAGE);
+  });
+
+  test("still follows its own page to a new address", async () => {
+    const { client, calls } = fakeSupabase({
+      existing: { id: "own-uuid", source_url: "https://diyarbakir.bel.tr/etkinlikler/tartufe" },
+    });
+    await upsertScrapedEvent(client, TOWN);
+
+    const update = calls.find((c) => c.op === "update")!;
+    assert.equal(update.payload!.source_url, TOWN_PAGE);
+  });
+
+  test("gives a row without a link its own", async () => {
+    const { client, calls } = fakeSupabase({ existing: { id: "manual-uuid", source_url: null } });
+    await upsertScrapedEvent(client, TOWN);
+
+    const update = calls.find((c) => c.op === "update")!;
+    assert.equal(update.payload!.source_url, TOWN_PAGE);
+  });
+
+  test("stores its link with an event only it lists", async () => {
+    const { client, calls } = fakeSupabase({ existing: null });
+    await upsertScrapedEvent(client, TOWN);
+
+    const insert = calls.find((c) => c.op === "insert")!;
+    assert.equal(insert.payload!.source_url, TOWN_PAGE);
+  });
+
+  // The other way round nothing changes: a ticket seller that runs after the
+  // municipality (bubilet.com.tr does) takes the row, link and hours.
+  test("a ticket seller still takes a row from a page that sells none", async () => {
+    const { client: town } = fakeSupabase({ existing: null });
+    await upsertScrapedEvent(town, TOWN);
+    const { client, calls } = fakeSupabase({
+      existing: null,
+      sameTimeRows: [],
+      sameDayRows: [{ id: "shared-uuid", title: "TARTUFFE", start_at: "2026-09-18T16:30:00+00:00", source_url: TOWN_PAGE }],
+    });
+    await upsertScrapedEvent(client, SELLER);
+
+    const update = calls.find((c) => c.op === "update")!;
+    assert.equal(update.payload!.source_url, SELLER_PAGE);
+    assert.equal(update.payload!.start_at, SELLER.start_at);
+  });
+
+  test("a ticket seller still takes a row from another seller listed in this run", async () => {
+    const other = "https://www.biletix.com/etkinlik/TARTUFFE1/TURKIYE/tr";
+    await sellerHasListed(other);
+    const { client, calls } = fakeSupabase({ existing: { id: "shared-uuid", source_url: other } });
+    await upsertScrapedEvent(client, SELLER);
+
+    const update = calls.find((c) => c.op === "update")!;
+    assert.equal(update.payload!.source_url, SELLER_PAGE);
   });
 });
 

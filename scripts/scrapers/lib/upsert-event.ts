@@ -83,6 +83,16 @@
  * normalize.ts for why "different source" is required (a single source's own
  * page can legitimately list two real same-day sessions, e.g. a matinee and
  * an evening show, which must NOT collapse into one row).
+ *
+ * --- A page that sells no tickets ------------------------------------------
+ *
+ * Every source that lists an event writes the same row, and the last one to
+ * run leaves its link on it. Between two ticket sellers either will do.
+ * Between a seller and the municipality it will not: the link is the button
+ * on the event's page, and the municipality's page has nothing to buy. So a
+ * source whose page sells no tickets (DETAILS_ONLY_HOSTS) leaves the link of
+ * a row another source listed earlier in the same run — see the update
+ * below, and `wroteThisRun` for what the link used to do besides.
  */
 import type { EventRow } from "../../../lib/supabase/types";
 import {
@@ -101,6 +111,16 @@ export type UpsertScrapedEventResult =
 
 const written = new Set<string>();
 const listed = new Set<string>();
+/**
+ * Which page wrote which row so far in this process, as "page, row id".
+ *
+ * The same-day fallback tells one source's second session of a day from
+ * another source's different hour by the link on the row: its own link
+ * means its own earlier session. A page that leaves the link it finds (see
+ * the update below) has not left that mark, so it is kept here.
+ */
+const wroteThisRun = new Set<string>();
+const pageAndRow = (page: string, id: string) => `${page}\n${id}`;
 
 /**
  * The ids of the event rows written so far in this process, by any source.
@@ -124,38 +144,59 @@ export function listedSourceUrls(): ReadonlySet<string> {
 }
 
 /**
+ * The sites whose page for an event sells no tickets: the municipality's and
+ * the university's say when and where it is, and that is all. Add a source
+ * like that here, or it takes every show it shares with a ticket seller.
+ */
+const DETAILS_ONLY_HOSTS = ["diyarbakir.bel.tr", "dicle.edu.tr"];
+
+/** Whether `url` is a page on one of `hosts`, or on a subdomain of one. */
+function isOn(url: string | null, hosts: readonly string[]): boolean {
+  if (!url) return false;
+  try {
+    const { hostname } = new URL(url);
+    return hosts.some((host) => hostname === host || hostname.endsWith(`.${host}`));
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Finds an existing row matching `title`/`start_at`, exact first, then
  * falling back to a normalized-title comparison among rows at the same
  * `start_at` — see the file header's "Fallback lookup" section.
  *
- * `startAt` is given for a row found under another start than the one asked
- * for (the same-day fallback): that row's own.
+ * `sourceUrl` is the link the row is stored with. `startAt` is given for a
+ * row found under another start than the one asked for (the same-day
+ * fallback): that row's own.
  */
 async function findExistingEvent(
   supabase: SupabaseAdminClient,
   title: string,
   startAt: string,
   sourceUrl: string | null,
-): Promise<{ id: string; startAt?: string } | null | { error: unknown }> {
+): Promise<{ id: string; sourceUrl: string | null; startAt?: string } | null | { error: unknown }> {
   const { data: exact, error: exactError } = await supabase
     .from("events")
-    .select("id")
+    .select("id, source_url")
     .eq("title", title)
     .eq("start_at", startAt)
     .maybeSingle();
 
   if (exactError) return { error: exactError };
-  if (exact) return exact;
+  if (exact) return { id: exact.id as string, sourceUrl: (exact.source_url as string | null) ?? null };
 
   const { data: sameTime, error: sameTimeError } = await supabase
     .from("events")
-    .select("id, title")
+    .select("id, title, source_url")
     .eq("start_at", startAt);
 
   if (sameTimeError) return { error: sameTimeError };
 
   const fuzzyMatch = (sameTime ?? []).find((row) => titlesMatchForDedup(title, row.title as string));
-  if (fuzzyMatch) return { id: fuzzyMatch.id as string };
+  if (fuzzyMatch) {
+    return { id: fuzzyMatch.id as string, sourceUrl: (fuzzyMatch.source_url as string | null) ?? null };
+  }
 
   const day = istanbulCalendarDate(startAt);
   const { start, end } = istanbulCalendarDayRangeUtc(day);
@@ -167,19 +208,27 @@ async function findExistingEvent(
 
   if (sameDayError) return { error: sameDayError };
 
-  const crossSourceMatch = (sameDay ?? []).find((row) =>
-    sameDayCrossSourceMatch(
-      { title, start_at: startAt, source_url: sourceUrl },
-      {
-        title: row.title as string,
-        start_at: row.start_at as string,
-        source_url: row.source_url as string | null,
-      },
-    ),
+  const crossSourceMatch = (sameDay ?? []).find(
+    (row) =>
+      // A row this page has already written in this run is another of its
+      // sessions that day, whatever link it carries.
+      !(sourceUrl !== null && wroteThisRun.has(pageAndRow(sourceUrl, row.id as string))) &&
+      sameDayCrossSourceMatch(
+        { title, start_at: startAt, source_url: sourceUrl },
+        {
+          title: row.title as string,
+          start_at: row.start_at as string,
+          source_url: row.source_url as string | null,
+        },
+      ),
   );
 
   return crossSourceMatch
-    ? { id: crossSourceMatch.id as string, startAt: crossSourceMatch.start_at as string }
+    ? {
+        id: crossSourceMatch.id as string,
+        sourceUrl: (crossSourceMatch.source_url as string | null) ?? null,
+        startAt: crossSourceMatch.start_at as string,
+      }
     : null;
 }
 
@@ -230,11 +279,31 @@ export async function upsertScrapedEvent(
     // One empty field is still written: the end time, when the row was found
     // under another start. The stored end came with the start it replaces
     // and could fall before the new one.
+    //
+    // And a source whose page sells no tickets leaves the link of a row it
+    // finds at its own hour, when another source listed that link's page
+    // earlier in this run: a ticket seller, since those run before it
+    // (run-all.ts). Seen 2026-12-30: biletinial.com sells the city theatre's
+    // plays, the municipality lists them on a page with no ticket link and
+    // runs after it, and the button on eight events led there. A page nobody
+    // listed in this run (the seller dropped the show, or was not read)
+    // gives way as before. So does a row found under another hour: the link
+    // and the hours go together, and one saying 19:30 that led to a page
+    // saying 20:00 would be worse than either.
     const { status: _status, title: _title, ...content } = payload;
     const startMoved =
       existing.startAt !== undefined && Date.parse(existing.startAt) !== Date.parse(payload.start_at);
+    const keepsItsLink =
+      !startMoved &&
+      isOn(payload.source_url, DETAILS_ONLY_HOSTS) &&
+      existing.sourceUrl !== null &&
+      existing.sourceUrl !== payload.source_url &&
+      listed.has(existing.sourceUrl);
     const updateFields = Object.fromEntries(
-      Object.entries(content).filter(([field, value]) => value !== null || (field === "end_at" && startMoved)),
+      Object.entries(content).filter(
+        ([field, value]) =>
+          !(field === "source_url" && keepsItsLink) && (value !== null || (field === "end_at" && startMoved)),
+      ),
     ) as Partial<typeof content>;
     const { error: updateError } = await supabase
       .from("events")
@@ -243,6 +312,7 @@ export async function upsertScrapedEvent(
 
     if (updateError) return { action: "error", error: updateError };
     written.add(existing.id);
+    if (payload.source_url) wroteThisRun.add(pageAndRow(payload.source_url, existing.id));
     return { action: "updated", id: existing.id };
   }
 
@@ -255,5 +325,6 @@ export async function upsertScrapedEvent(
 
   const id = inserted.id as string;
   written.add(id);
+  if (payload.source_url) wroteThisRun.add(pageAndRow(payload.source_url, id));
   return { action: "inserted", id };
 }

@@ -114,6 +114,9 @@ const PARSERS: RegisteredParser[] = [
   // the time (verified 2026-09-15 — 20 events listed, all of them months
   // past). Its own log line says which of the two situations produced a
   // zero, since only it can tell them apart.
+  // Keep it after biletinial.com, which sells the city theatre's plays: its
+  // own page has no tickets, and it leaves the link of a show a seller has
+  // listed earlier in the run (DETAILS_ONLY_HOSTS in lib/upsert-event.ts).
   { name: "Diyarbakır Büyükşehir Belediyesi", run: runDiyarbakirBelediye, minExpected: 0 },
   // Observed 2026-09-16: 59 unique events across the 4 category tags
   // bubilet.ts fetches (43 Konser, 15 Tiyatro, 1 Atölye, 0 Spor that day) —
