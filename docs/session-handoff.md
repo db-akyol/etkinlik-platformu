@@ -167,12 +167,16 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   işaretli anahtarlar: `cand-amed`, `candamed`, `moderm`;
   `eventPageVenueName`). İşaretli anahtar tabloda mekânın kendi
   anahtarından önce durur, yoksa iki adı birden taşıyan yazım
-  ("ÇANDAMED/SEZAİ KARAKOÇ …") olduğu gibi görünür. Bir yazım başka
-  sayfaya katılınca eski adresi boşta kalır; bilinen bir mekânın anahtarını
-  taşıyan eski adres o mekânın sayfasına 308 ile yönlenir
-  (`movedVenueSlug`, `middleware.ts`; sayfa kendisi yönlendiremez, aşağıda
-  "404 değil 200"). Yaklaşan etkinliği olmayan mekân `noindex` ve sitemap
-  dışı.
+  ("ÇANDAMED/SEZAİ KARAKOÇ …") olduğu gibi görünür. Belediyenin adı sitede
+  yalnızca Sezai Karakoç sayfasında geçer: "Belediye duyurularında Çand
+  Amed Kültür ve Kongre Merkezi olarak geçer." satırı ve yapısal verideki
+  `alternateName` (`OTHER_NAMES`, `venueOtherName`; proje sahibinin
+  kararı, o adla arayan da sayfayı bulsun diye). Site araması salondaki
+  bütün etkinlikleri bu adla da bulur. Bir yazım başka sayfaya katılınca
+  eski adresi boşta kalır; bilinen bir mekânın anahtarını taşıyan eski
+  adres o mekânın sayfasına 308 ile yönlenir (`movedVenueSlug`,
+  `middleware.ts`; sayfa kendisi yönlendiremez, aşağıda "404 değil 200").
+  Yaklaşan etkinliği olmayan mekân `noindex` ve sitemap dışı.
   Sayfa altına site bağlantıları (footer) eklendi. Konser/tiyatro başlıkları
   içinde bulunulan ayı taşıyor (`{ay}`, `lib/category-pages.ts`).
 - **Dicle Üniversitesi (2026-12-08)** — `scripts/scrapers/dicle-universitesi.ts`,
@@ -644,7 +648,7 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
 npx supabase start   # yerel Supabase (Docker Desktop açık olmalı)
 npm run dev          # http://localhost:3000
 
-npm test             # 532 test, ağ ve DB gerektirmez, ~2 sn
+npm test             # 540 test, ağ ve DB gerektirmez, ~2 sn
 npm run typecheck
 npm run lint
 npm run scrape       # bütün scraper'ları çalıştırır (.env.local'deki DB'ye yazar)
@@ -720,7 +724,3 @@ sürece admin olmazlar.
    tazelenmiyor ve haftada bir hata e-postası geliyor.
 9. Taramanın saati önemliyse iş akışını dışarıdan tetiklemek: saat başından
    kaydırmak (06:23 ve 18:23 UTC) gecikmeyi azaltmadı.
-10. Proje sahibinin kararını bekleyen: Sezai Karakoç sayfasında belediyenin
-    adını ("Çand Amed Kültür ve Kongre Merkezi") küçük bir satırla anmak.
-    Site bu adı artık hiçbir sayfada göstermiyor; o adla arayan sayfayı
-    bulamaz.
