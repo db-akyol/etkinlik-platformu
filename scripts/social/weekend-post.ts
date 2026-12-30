@@ -34,9 +34,10 @@ const VENUE_ACCOUNTS: { key: string; account: string }[] = [
   // The municipality's halls have no account of their own.
   { key: "sezai-karakoc", account: "diyarbakirbld" },
   { key: "sehir-tiyatrosu", account: "dbstsehirtiyatrosu" },
+  // The state theatre's three stages all carry its name (see KNOWN_VENUES in
+  // lib/venue-pages.ts). The Cahit Sıtkı Tarancı centre itself does not
+  // bring the theatre in: its other hall takes touring plays.
   { key: "devlet-tiyatrosu", account: "diyarbakirdt" },
-  // The state theatre's stage.
-  { key: "cahit-sitki", account: "diyarbakirdt" },
   { key: "holly-stone", account: "hollystone.diyarbakir" },
   { key: "mordem", account: "mordemsanat" },
 ];

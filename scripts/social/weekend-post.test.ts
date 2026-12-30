@@ -211,7 +211,7 @@ describe("buildCaption", () => {
       [
         event("Keşif", "2026-12-12T12:00:00.000Z"),
         event("Yağmur", "2026-12-12T16:00:00.000Z"),
-        event("Pinokyo", "2026-12-13T10:00:00.000Z", { venue_id: "v2", venue: { name: "DT Cahit Sıtkı Tarancı Kültür Merkezi" } }),
+        event("Pinokyo", "2026-12-13T10:00:00.000Z", { venue_id: "v2", venue: { name: "Diyarbakır DT" } }),
         event("Babetna", "2026-12-13T18:00:00.000Z", { venue_id: "v3", venue: { name: "Zaz Bistro Diyarbakır" } }),
       ],
       "2026-12-12",
@@ -219,6 +219,23 @@ describe("buildCaption", () => {
     );
     assert.match(buildCaption(post), /\nEtiketler: @diyarbakirbld @diyarbakirdt\n/);
     assert.doesNotMatch(buildCaption(postOf([1])), /Etiketler/);
+  });
+
+  // The halls as the ticket seller's event pages name them. The state
+  // theatre's main stage is inside the Cahit Sıtkı Tarancı centre, whose
+  // other hall takes touring plays that are not the theatre's.
+  test("mentions a theatre for its own stages, not for the hall next door", () => {
+    const at = (title: string, hour: string, venue: string) =>
+      event(title, `2026-12-12T${hour}:00:00.000Z`, { venue_id: venue, venue: { name: venue } });
+    const mentions = (venue: string) =>
+      venueAccounts(buildWeekendPost([at("Oyun", "12", venue)], "2026-12-12", "2026-12-13"));
+
+    assert.deepEqual(mentions("Cahit Sıtkı Tarancı K M Orhan Asena Sahnesi"), ["diyarbakirdt"]);
+    assert.deepEqual(mentions("Kayapınar Sahnesi Fuaye"), ["diyarbakirdt"]);
+    assert.deepEqual(mentions("Oda Tiyatrosu DT Genç Sahne"), ["diyarbakirdt"]);
+    assert.deepEqual(mentions("Cahit Sıtkı Tarancı Kültür Merkezi Koro Salonu"), []);
+    assert.deepEqual(mentions("Sezai Karakoç Kültür Merkezi - Mehmet Emin Yalçınkaya Sahnesi"), ["dbstsehirtiyatrosu"]);
+    assert.deepEqual(mentions("Sezai Karakoç Kongre ve Kültür Merkezi"), ["diyarbakirbld"]);
   });
 
   test("stays under Instagram's limit and says how many are left out", () => {
