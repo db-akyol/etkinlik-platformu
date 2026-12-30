@@ -11,8 +11,9 @@
  * run under plain Node.
  */
 
+import { dayEventDays } from "./day-events";
 import { parsePriceTL } from "./event-filters";
-import { formatEventTime, splitEventTitle } from "./format-event";
+import { formatEventHour, splitEventTitle } from "./format-event";
 import { venueDisplayName } from "./venue-pages";
 
 const CITY = "Diyarbakır";
@@ -34,6 +35,35 @@ export type SeoEvent = {
 
 function formatIstanbul(iso: string, options: Intl.DateTimeFormatOptions): string {
   return new Intl.DateTimeFormat("tr-TR", { ...options, timeZone: "Europe/Istanbul" }).format(new Date(iso));
+}
+
+/**
+ * An event's date as a search result words it: "2 Ekim 2026", with
+ * `weekday` "2 Ekim 2026 Cuma". An event without an hour that runs several
+ * days (lib/day-events.ts) gets all of them, "29-30 Nisan 2027" or
+ * "30 Nisan - 2 Mayıs 2027": with hyphens, since the title already parts its
+ * pieces with a dash.
+ */
+function dateText(event: Pick<SeoEvent, "start_at" | "end_at">, weekday: boolean = false): string {
+  const days = dayEventDays(event);
+  if (!days || days.from === days.to) {
+    return formatIstanbul(event.start_at, {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      ...(weekday ? { weekday: "long" as const } : {}),
+    });
+  }
+
+  // Day keys are Istanbul dates already: read back at noon UTC, as in
+  // lib/format-event.ts.
+  const part = (dayKey: string, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("tr-TR", { ...options, timeZone: "UTC" }).format(new Date(`${dayKey}T12:00:00Z`));
+  const last = part(days.to, { day: "numeric", month: "long", year: "numeric" });
+  if (days.from.slice(0, 7) === days.to.slice(0, 7)) return `${part(days.from, { day: "numeric" })}-${last}`;
+  const sameYear = days.from.slice(0, 4) === days.to.slice(0, 4);
+  const first = part(days.from, { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" as const }) });
+  return `${first} - ${last}`;
 }
 
 /** "Diyarbakır DT" → "Diyarbakır Devlet Tiyatrosu": people search for the name, not the abbreviation. */
@@ -99,7 +129,7 @@ function concertSearchName(title: string): string | null {
  */
 export function eventPageTitle(event: SeoEvent): string {
   const { title } = splitEventTitle(event.title);
-  const date = formatIstanbul(event.start_at, { day: "numeric", month: "long", year: "numeric" });
+  const date = dateText(event);
   const concert = event.category?.slug === "konser" ? concertSearchName(title) : null;
   if (concert) {
     // The city is in the name now; the venue doesn't need it appended.
@@ -108,13 +138,17 @@ export function eventPageTitle(event: SeoEvent): string {
   return `${title} – ${date}, ${placeText(event.venue)}`;
 }
 
-/** Date, time, place and price first, then as much of the description as fits. */
+/**
+ * Date, time, place and price first, then as much of the description as
+ * fits. An event without an hour gives its day or days and no time.
+ */
 export function eventMetaDescription(event: SeoEvent): string {
   const { title, subtitle } = splitEventTitle(event.title);
-  const date = formatIstanbul(event.start_at, { day: "numeric", month: "long", year: "numeric", weekday: "long" });
+  const hour = formatEventHour(event);
+  const when = hour ? `${dateText(event, true)} ${hour}` : dateText(event, true);
   const price = event.price?.trim();
   const parts = [
-    `${title}${subtitle ? ` (${subtitle})` : ""}: ${date} ${formatEventTime(event.start_at)}, ${placeText(event.venue)}.`,
+    `${title}${subtitle ? ` (${subtitle})` : ""}: ${when}, ${placeText(event.venue)}.`,
     price ? `Bilet: ${price}.` : null,
     realDescription(event),
   ].filter(Boolean);
@@ -223,6 +257,9 @@ export type EventJsonLd = {
 export function eventJsonLd(event: SeoEvent, pageUrl: string): EventJsonLd {
   const { title } = splitEventTitle(event.title);
   const endAt = realEndAt(event);
+  // An event without an hour (lib/day-events.ts): schema.org takes a date
+  // alone for one, and the stored midnight is not its hour.
+  const days = dayEventDays(event);
   const performers = eventPerformers(event);
   const description = realDescription(event);
   const amount = parsePriceTL(event.price);
@@ -232,12 +269,16 @@ export function eventJsonLd(event: SeoEvent, pageUrl: string): EventJsonLd {
     "@context": "https://schema.org",
     "@type": "Event",
     name: title,
-    startDate: istanbulIsoWithOffset(event.start_at),
+    startDate: days ? days.from : istanbulIsoWithOffset(event.start_at),
     // Most sources give no end time. The start's Istanbul day alone ("ends
     // that day") holds for nearly every listing — evening shows — without
     // inventing a time; only a late show running past midnight is off, by a
     // day boundary, never by a made-up hour.
-    endDate: endAt ? istanbulIsoWithOffset(endAt) : istanbulIsoWithOffset(event.start_at).slice(0, 10),
+    endDate: days
+      ? days.to
+      : endAt
+        ? istanbulIsoWithOffset(endAt)
+        : istanbulIsoWithOffset(event.start_at).slice(0, 10),
     eventStatus: "https://schema.org/EventScheduled",
     eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
     location: {

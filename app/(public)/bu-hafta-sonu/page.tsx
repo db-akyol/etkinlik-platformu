@@ -3,9 +3,10 @@ import Link from "next/link";
 import EventCard, { type EventWithRelations } from "@/components/EventCard";
 import { EVENT_GRID_CLASS } from "@/components/EventCardSkeleton";
 import { ChevronLeftIcon } from "@/components/icons";
+import { eventDayKeys, isOnDay } from "@/lib/day-events";
 import { addCalendarDays, getUpcomingFloor, weekendRange } from "@/lib/event-filters";
 import { groupSessions } from "@/lib/event-groups";
-import { formatDayHeading, formatDayRange, istanbulDayKey } from "@/lib/format-event";
+import { formatDayHeading, formatDayRange } from "@/lib/format-event";
 import { istanbulTodayDateString } from "@/lib/istanbul-time";
 import { getActiveCity, getUpcomingEvents, settle } from "@/lib/public-data";
 import { createClient } from "@/lib/supabase/server";
@@ -67,12 +68,9 @@ export default async function WeekendPage() {
     const { data, error } = await settle(getUpcomingEvents(activeCity.id, getUpcomingFloor(todayKey)));
     if (error) console.error("[bu-hafta-sonu] events query failed:", error);
     eventsError = error;
-    const start = getUpcomingFloor(from);
-    const end = getUpcomingFloor(addCalendarDays(to, 1));
-    events = (data ?? []).filter((event) => {
-      const at = new Date(event.start_at).getTime();
-      return at >= new Date(start).getTime() && at < new Date(end).getTime();
-    });
+    // On one of the weekend's days: the day it starts, or for an event
+    // without an hour any of its days (lib/day-events.ts).
+    events = (data ?? []).filter((event) => eventDayKeys(event).some((day) => day >= from && day <= to));
   }
 
   let favoriteIds = new Set<string>();
@@ -91,7 +89,7 @@ export default async function WeekendPage() {
   const days: { key: string; cards: { session: EventWithRelations; sessionCount: number }[] }[] = [];
   for (let key = from; key <= to; key = addCalendarDays(key, 1)) {
     const cards = groups.flatMap((group) => {
-      const session = group.sessions.find((s) => istanbulDayKey(s.start_at) === key);
+      const session = group.sessions.find((s) => isOnDay(s, key));
       return session ? [{ session, sessionCount: group.sessions.length }] : [];
     });
     if (cards.length > 0) days.push({ key, cards: cards.sort((a, b) => a.session.start_at.localeCompare(b.session.start_at)) });

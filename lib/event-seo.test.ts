@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
+import { dayEventTimes } from "./day-events";
 import {
   eventJsonLd,
   eventMetaDescription,
@@ -235,5 +236,64 @@ describe("isPastEvent", () => {
       isPastEvent({ start_at: "2026-09-30T07:00:00.000Z", end_at: "2026-10-05T15:00:00.000Z" }, floor),
       false,
     );
+  });
+});
+
+describe("an event without an hour", () => {
+  // The university's symposium, listed by its days alone and stored from
+  // 00:00 of the first to 23:59 of the last (lib/day-events.ts).
+  const KURULTAY = {
+    ...EVENT,
+    title: "40. Ulusal Dilbilim Kurultayı",
+    description: "40. Ulusal Dilbilim Kurultayı\n29-30 Nisan 2027\nDicle Üniversitesi / Diyarbakır",
+    ...dayEventTimes("2027-04-29", "2027-04-30"),
+    price: null,
+    source_url: "https://dicle.edu.tr/etkinlikler/1279?lang=tr",
+    venue: { name: "Dicle Üniversitesi", address: null, lat: null, lng: null },
+  };
+  const ONE_DAY = { ...KURULTAY, ...dayEventTimes("2027-04-29") };
+
+  test("the title names its days", () => {
+    assert.equal(
+      eventPageTitle(KURULTAY),
+      "40. Ulusal Dilbilim Kurultayı – 29-30 Nisan 2027, Dicle Üniversitesi, Diyarbakır",
+    );
+    assert.equal(
+      eventPageTitle(ONE_DAY),
+      "40. Ulusal Dilbilim Kurultayı – 29 Nisan 2027, Dicle Üniversitesi, Diyarbakır",
+    );
+    assert.equal(
+      eventPageTitle({ ...KURULTAY, ...dayEventTimes("2027-04-30", "2027-05-02") }),
+      "40. Ulusal Dilbilim Kurultayı – 30 Nisan - 2 Mayıs 2027, Dicle Üniversitesi, Diyarbakır",
+    );
+  });
+
+  test("the description gives the days and no midnight hour", () => {
+    const text = eventMetaDescription(KURULTAY);
+    assert.ok(
+      text.startsWith("40. Ulusal Dilbilim Kurultayı: 29-30 Nisan 2027, Dicle Üniversitesi, Diyarbakır."),
+      text,
+    );
+    assert.equal(text.includes("00:00"), false);
+    const oneDay = eventMetaDescription(ONE_DAY);
+    assert.ok(
+      oneDay.startsWith("40. Ulusal Dilbilim Kurultayı: 29 Nisan 2027 Perşembe, Dicle Üniversitesi, Diyarbakır."),
+      oneDay,
+    );
+  });
+
+  test("the structured data carries dates, not times", () => {
+    const data = eventJsonLd(KURULTAY, "https://example.com/etkinlik/1");
+    assert.equal(data.startDate, "2027-04-29");
+    assert.equal(data.endDate, "2027-04-30");
+    const oneDay = eventJsonLd(ONE_DAY, "https://example.com/etkinlik/1");
+    assert.equal(oneDay.startDate, "2027-04-29");
+    assert.equal(oneDay.endDate, "2027-04-29");
+  });
+
+  test("is not past until its last day is over", () => {
+    const floorOf = (day: string) => new Date(`${day}T00:00+03:00`).toISOString();
+    assert.equal(isPastEvent(KURULTAY, floorOf("2027-04-30")), false);
+    assert.equal(isPastEvent(KURULTAY, floorOf("2027-05-01")), true);
   });
 });

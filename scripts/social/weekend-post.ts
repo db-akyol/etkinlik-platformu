@@ -5,14 +5,14 @@
  * the slides to images and video is scripts/social/slides.ts and generate.ts.
  */
 import { TFF_MATCH_URL_PREFIX } from "../../lib/amedspor";
+import { isOnDay } from "../../lib/day-events";
 import { addCalendarDays, isFreePrice, parseDayParam } from "../../lib/event-filters";
 import { groupSessions } from "../../lib/event-groups";
 import {
   formatDayLong,
   formatDayRange,
+  formatEventHour,
   formatEventPrice,
-  formatEventTime,
-  istanbulDayKey,
   splitEventTitle,
 } from "../../lib/format-event";
 import { venueDisplayName, venueSlug } from "../../lib/venue-pages";
@@ -68,6 +68,8 @@ export interface PostEvent {
   source_url: string | null;
   title: string;
   start_at: string;
+  /** With the start, what tells an event without an hour: lib/day-events.ts. */
+  end_at?: string | null;
   price: string | null;
   venue_id: string | null;
   venue: { name: string } | null;
@@ -78,7 +80,7 @@ export interface PostItem {
   image: string | null;
   /** An Amedspor match, which has no poster: shown with the club's crest. */
   match: boolean;
-  /** "20:00", or every hour of the day's sessions: "15:00 · 20:00". */
+  /** "20:00", or every hour of the day's sessions: "15:00 · 20:00". Empty for an event without an hour. */
   time: string;
   title: string;
   venue: string | null;
@@ -213,6 +215,8 @@ export interface WeekendPost {
  * line (giving both hours) rather than two. A "free" post keeps only the
  * events whose price says so; an unknown price is not free.
  */
+const timed = (event: PostEvent) => ({ start_at: event.start_at, end_at: event.end_at ?? null });
+
 export function buildWeekendPost(
   events: PostEvent[],
   from: string,
@@ -225,11 +229,14 @@ export function buildWeekendPost(
   for (let key = from; key <= to; key = addCalendarDays(key, 1)) {
     const lines = groups
       .flatMap((group) => {
+        // An event without an hour is on each of its days and has no hour
+        // to print: its line gives the title alone.
         const onDay = group.sessions
-          .filter((s) => istanbulDayKey(s.start_at) === key)
+          .filter((s) => isOnDay(timed(s), key))
           .sort((a, b) => a.start_at.localeCompare(b.start_at));
         if (onDay.length === 0) return [];
-        return [{ session: onDay[0], hours: [...new Set(onDay.map((s) => formatEventTime(s.start_at)))] }];
+        const hours = onDay.flatMap((s) => formatEventHour(timed(s)) ?? []);
+        return [{ session: onDay[0], hours: [...new Set(hours)] }];
       })
       .sort((a, b) => a.session.start_at.localeCompare(b.session.start_at));
     if (lines.length === 0) continue;
@@ -339,7 +346,7 @@ export function buildCaption(post: WeekendPost): string {
     lines.push(heading);
     budget -= heading.length + 1;
     for (const item of day.items) {
-      const line = `• ${item.time} ${item.title}${item.venue ? ` — ${item.venue}` : ""}`;
+      const line = `• ${item.time ? `${item.time} ` : ""}${item.title}${item.venue ? ` — ${item.venue}` : ""}`;
       if (budget < line.length + 1) break outer;
       lines.push(line);
       budget -= line.length + 1;

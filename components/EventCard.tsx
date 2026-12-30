@@ -6,12 +6,10 @@ import { TFF_MATCH_URL_PREFIX } from "@/lib/amedspor";
 import { isFreePrice } from "@/lib/event-filters";
 import {
   cardVenueLine,
-  formatDayChip,
+  formatCardWhen,
   formatEventBadge,
   formatEventPrice,
   formatEventStamp,
-  formatEventTime,
-  istanbulDayKey,
   splitEventTitle,
 } from "@/lib/format-event";
 import type { Category, EventRow, Venue } from "@/lib/supabase/types";
@@ -51,14 +49,9 @@ export default function EventCard({
   const { title, subtitle } = splitEventTitle(event.title);
   const badge = formatEventBadge(event.start_at);
   const stamp = formatEventStamp(event.start_at);
-  const time = formatEventTime(event.start_at);
-  // With the date stamp on the poster, the text line adds the weekday
-  // rather than repeating the date.
-  const when = dateShownAbove
-    ? time
-    : badge.soon
-      ? badge.text
-      : `${formatDayChip(istanbulDayKey(event.start_at)).weekday} ${time}`;
+  // The hour, with the day where no heading names it; the days themselves
+  // for an event without an hour (see formatCardWhen).
+  const when = formatCardWhen(event, dateShownAbove);
   // A match has no artwork; it gets a drawn poster instead of the plain tile.
   const sides = event.source_url?.startsWith(TFF_MATCH_URL_PREFIX) ? matchSides(title) : null;
   const price = formatEventPrice(event.price);

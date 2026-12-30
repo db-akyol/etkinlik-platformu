@@ -25,6 +25,7 @@ import { unstable_cache } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 import type { EventWithRelations } from "@/components/EventCard";
 import { boundedRead, type TimedCopy } from "@/lib/bounded-read";
+import { isStillUpcoming } from "@/lib/day-events";
 import type { Category, City, Database, Match, Venue } from "@/lib/supabase/types";
 
 export const PUBLIC_DATA_TAG = "public-data";
@@ -103,6 +104,11 @@ export const getCategories = unstable_cache(
  * A city's approved events starting at or after `floor` (an ISO instant,
  * see `getUpcomingFloor`), soonest first. `floor` is part of the cache key,
  * so the list rolls over with the day.
+ *
+ * Also the events without an hour that began before `floor` and are not
+ * over: a symposium on its second day (lib/day-events.ts). The query asks
+ * for everything that ends at or after `floor` to find them; `isStillUpcoming`
+ * then drops the rest of those, a night that ran past midnight for one.
  */
 export const getUpcomingEvents = cachedWithin(
   async (cityId: string, floor: string): Promise<EventWithRelations[]> => {
@@ -111,10 +117,10 @@ export const getUpcomingEvents = cachedWithin(
       .select<typeof EVENT_SELECT, EventWithRelations>(EVENT_SELECT)
       .eq("status", "approved")
       .eq("city_id", cityId)
-      .gte("start_at", floor)
+      .or(`start_at.gte.${floor},end_at.gte.${floor}`)
       .order("start_at", { ascending: true });
     if (error) throw error;
-    return data ?? [];
+    return (data ?? []).filter((event) => isStillUpcoming(event, floor));
   },
   "upcoming-events",
 );

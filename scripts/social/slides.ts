@@ -143,7 +143,7 @@ function rowsHtml(rows: SlideRow[]): string {
       return `<div class="item">
         ${thumb(item)}
         <div class="text">
-          <p class="time display">${item.time}</p>
+          ${item.time ? `<p class="time display">${item.time}</p>` : ""}
           <p class="title display">${escapeHtml(item.title)}</p>
           ${item.venue ? `<p class="venue">${escapeHtml(item.venue)}</p>` : ""}
         </div>

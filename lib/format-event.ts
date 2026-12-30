@@ -10,6 +10,8 @@
  * lib/format-event.test.ts).
  */
 
+import { dayEventDays } from "./day-events";
+
 /**
  * Formats an ISO timestamp as "14 Eylül 2026, 20:00" in Turkish locale.
  *
@@ -334,4 +336,87 @@ export function formatEventBadge(
     timeZone: "Europe/Istanbul",
   }).format(date);
   return { text: `${dayMonth} ${time}`, soon: false };
+}
+
+/*
+ * An event without an hour (lib/day-events.ts) is stored from 00:00 to
+ * 23:59. The helpers below are what the pages print in place of a time, so
+ * that none of them shows that midnight as if it were the hour.
+ */
+
+type Timed = { start_at: string; end_at: string | null };
+
+/** What a card says where the heading above it already names the day. */
+const NO_HOUR_TEXT = "Saat belirtilmemiş";
+
+/** "20:00", or null for an event stored without an hour. */
+export function formatEventHour(event: Timed): string | null {
+  return dayEventDays(event) ? null : formatEventTime(event.start_at);
+}
+
+/**
+ * Days spelled out: "29 Nisan", "29 – 30 Nisan", "30 Nisan – 2 Mayıs"; with
+ * `withYear`, "29 – 30 Nisan 2027".
+ */
+export function formatDaySpan(from: string, to: string, withYear: boolean = false): string {
+  if (!withYear) return from === to ? formatDayKey(from, { day: "numeric", month: "long" }) : formatDayRange(from, to);
+
+  const full: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" };
+  if (from === to) return formatDayKey(from, full);
+  if (from.slice(0, 4) !== to.slice(0, 4)) return `${formatDayKey(from, full)} – ${formatDayKey(to, full)}`;
+  return `${formatDayRange(from, to)} ${to.slice(0, 4)}`;
+}
+
+/** "14 Eylül 2026, 20:00"; for an event without an hour, its days: "29 – 30 Nisan 2027". */
+export function formatEventWhen(event: Timed): string {
+  const days = dayEventDays(event);
+  return days ? formatDaySpan(days.from, days.to, true) : formatEventDateTime(event.start_at);
+}
+
+/**
+ * The line on a card that says when: "Bugün 20:00", "Per 20:00", or only
+ * "20:00" where the heading above already names the day (`dateShownAbove`).
+ * An event without an hour reads as its range of days, or as its one day.
+ */
+export function formatCardWhen(event: Timed, dateShownAbove: boolean, now: Date = new Date()): string {
+  const days = dayEventDays(event);
+  if (!days) {
+    const time = formatEventTime(event.start_at);
+    if (dateShownAbove) return time;
+    const badge = formatEventBadge(event.start_at, now);
+    // With the date stamp on the poster, the text line adds the weekday
+    // rather than repeating the date.
+    return badge.soon ? badge.text : `${formatDayChip(istanbulDayKey(event.start_at)).weekday} ${time}`;
+  }
+
+  if (days.from !== days.to) return formatDayRange(days.from, days.to);
+  if (dateShownAbove) return NO_HOUR_TEXT;
+  if (days.from === istanbulDayKey(now)) return "Bugün";
+  if (days.from === istanbulDayKey(new Date(now.getTime() + DAY_MS))) return "Yarın";
+  return formatDayKey(days.from, { weekday: "long" });
+}
+
+/**
+ * The date and the hours an event's own page shows: "26 Eylül Cumartesi"
+ * and "20:00", "20:00 – 22:00", or with an end on a later day "22:00 –
+ * 27 Eylül 2026, 01:00". `hours` is null for an event without an hour, and
+ * its date is then every day it runs.
+ */
+export function eventPageWhen(event: Timed): { date: string; hours: string | null } {
+  const days = dayEventDays(event);
+  if (days) {
+    return { date: days.from === days.to ? formatDayLong(days.from) : formatDayRange(days.from, days.to), hours: null };
+  }
+
+  const dayKey = istanbulDayKey(event.start_at);
+  const start = formatEventTime(event.start_at);
+  // Some sources send the start time again as the end time when they have
+  // no real one; an end that isn't after the start is treated as absent.
+  const endAt = event.end_at && event.end_at > event.start_at ? event.end_at : null;
+  const hours = !endAt
+    ? start
+    : istanbulDayKey(endAt) === dayKey
+      ? `${start} – ${formatEventTime(endAt)}`
+      : `${start} – ${formatEventDateTime(endAt)}`;
+  return { date: formatDayLong(dayKey), hours };
 }

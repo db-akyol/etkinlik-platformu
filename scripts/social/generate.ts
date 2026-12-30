@@ -67,10 +67,13 @@ async function main() {
   const cityId = await getDiyarbakirCityId(supabase);
   const { data, error } = await supabase
     .from("events")
-    .select("image_url, source_url, title, start_at, price, venue_id, venue:venues(name)")
+    .select("image_url, source_url, title, start_at, end_at, price, venue_id, venue:venues(name)")
     .eq("status", "approved")
     .eq("city_id", cityId)
-    .gte("start_at", getUpcomingFloor(from))
+    // Also what began before the range and has not ended: an event without
+    // an hour on a later day of its run. buildWeekendPost keeps only what is
+    // on one of the range's days.
+    .or(`start_at.gte.${getUpcomingFloor(from)},end_at.gte.${getUpcomingFloor(from)}`)
     .lt("start_at", getUpcomingFloor(addCalendarDays(to, 1)))
     .order("start_at", { ascending: true })
     .returns<PostEvent[]>();

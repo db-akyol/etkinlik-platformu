@@ -10,10 +10,10 @@ import { getUpcomingFloor, isFreePrice } from "@/lib/event-filters";
 import { isEventId } from "@/lib/event-id";
 import { eventJsonLd, eventMetaDescription, eventPageTitle, isPastEvent, serializeJsonLd } from "@/lib/event-seo";
 import {
+  eventPageWhen,
   formatDayLong,
-  formatEventDateTime,
+  formatEventHour,
   formatEventPrice,
-  formatEventTime,
   istanbulDayKey,
   splitEventTitle,
 } from "@/lib/format-event";
@@ -132,7 +132,7 @@ export default async function EventDetailPage({
   // a show's title verbatim for each of its sessions.
   let otherSessionsQuery = supabase
     .from("events")
-    .select("id, start_at, price")
+    .select("id, start_at, end_at, price")
     .eq("status", "approved")
     .eq("title", event.title)
     .neq("id", event.id)
@@ -149,7 +149,7 @@ export default async function EventDetailPage({
     { data: otherSessionRows, error: otherSessionsError },
   ] = await Promise.all([
     supabase.auth.getUser(),
-    otherSessionsQuery.returns<Pick<EventRow, "id" | "start_at" | "price">[]>(),
+    otherSessionsQuery.returns<Pick<EventRow, "id" | "start_at" | "end_at" | "price">[]>(),
   ]);
 
   // Nice-to-have: a failure here just hides the list.
@@ -169,15 +169,9 @@ export default async function EventDetailPage({
 
   const { title, subtitle } = splitEventTitle(event.title);
   const matchPosterSides = event.source_url?.startsWith(TFF_MATCH_URL_PREFIX) ? matchSides(title) : null;
-  const dayKey = istanbulDayKey(event.start_at);
-  // Some sources send the start time again as the end time when they have
-  // no real one; an end that isn't after the start is treated as absent.
-  const endAt = event.end_at && event.end_at > event.start_at ? event.end_at : null;
-  const timeText = endAt
-    ? istanbulDayKey(endAt) === dayKey
-      ? `${formatEventTime(event.start_at)} – ${formatEventTime(endAt)}`
-      : `${formatEventTime(event.start_at)} – ${formatEventDateTime(endAt)}`
-    : formatEventTime(event.start_at);
+  // The day and the hours; every day and no hours for an event listed
+  // without one (lib/day-events.ts).
+  const when = eventPageWhen(event);
   // Sources without a real description often repeat the title there.
   const description = event.description?.trim() !== event.title.trim() ? event.description : null;
   const sourceHost = event.source_type === "scraped" ? hostnameOf(event.source_url) : null;
@@ -244,8 +238,12 @@ export default async function EventDetailPage({
           <dl className="grid gap-x-6 gap-y-4 rounded-2xl border border-line bg-surface p-5 sm:grid-cols-2">
             <div>
               <dt className="text-[13px] font-semibold text-muted">Tarih</dt>
-              <dd className="mt-0.5 font-semibold">{formatDayLong(dayKey)}</dd>
-              <dd className="text-dicle font-semibold tabular-nums">{timeText}</dd>
+              <dd className="mt-0.5 font-semibold">{when.date}</dd>
+              {when.hours ? (
+                <dd className="text-dicle font-semibold tabular-nums">{when.hours}</dd>
+              ) : (
+                <dd className="text-muted">Saat kaynakta belirtilmemiş</dd>
+              )}
             </div>
             <div>
               <dt className="text-[13px] font-semibold text-muted">Fiyat</dt>
@@ -320,9 +318,11 @@ export default async function EventDetailPage({
                     >
                       <span>
                         {formatDayLong(istanbulDayKey(session.start_at))}
-                        <span className="ml-2 font-semibold text-dicle tabular-nums">
-                          {formatEventTime(session.start_at)}
-                        </span>
+                        {formatEventHour(session) && (
+                          <span className="ml-2 font-semibold text-dicle tabular-nums">
+                            {formatEventHour(session)}
+                          </span>
+                        )}
                       </span>
                       {formatEventPrice(session.price) && (
                         <span className="shrink-0 text-sm text-muted tabular-nums">

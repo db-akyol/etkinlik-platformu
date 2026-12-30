@@ -7,9 +7,15 @@ process.env.TZ = "America/New_York";
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
+import { dayEventTimes } from "./day-events";
 import {
   displayTitle,
   cardVenueLine,
+  eventPageWhen,
+  formatCardWhen,
+  formatDaySpan,
+  formatEventHour,
+  formatEventWhen,
   listingSection,
   formatDayChip,
   formatDayHeading,
@@ -319,5 +325,83 @@ describe("listingSection", () => {
   test("on a Sunday, tomorrow starts next week", () => {
     assert.equal(listingSection("2026-09-28", "2026-09-27").title, "Yarın");
     assert.equal(listingSection("2026-09-29", "2026-09-27").key, "gelecek-hafta");
+  });
+});
+
+describe("an event without an hour", () => {
+  // Stored from 00:00 of its first day to 23:59 of its last: lib/day-events.ts.
+  const KURULTAY = dayEventTimes("2027-04-29", "2027-04-30");
+  const ONE_DAY = dayEventTimes("2027-04-29");
+  const CONCERT = { start_at: "2027-04-29T17:00:00.000Z", end_at: null };
+  const at = (day: string) => new Date(`${day}T09:00:00+03:00`);
+
+  test("formatEventHour gives the hour of an event that has one, and null otherwise", () => {
+    assert.equal(formatEventHour(CONCERT), "20:00");
+    assert.equal(formatEventHour(KURULTAY), null);
+    assert.equal(formatEventHour(ONE_DAY), null);
+  });
+
+  test("formatDaySpan spells out the days", () => {
+    assert.equal(formatDaySpan("2027-04-29", "2027-04-29"), "29 Nisan");
+    assert.equal(formatDaySpan("2027-04-29", "2027-04-30"), "29 – 30 Nisan");
+    assert.equal(formatDaySpan("2027-04-30", "2027-05-02"), "30 Nisan – 2 Mayıs");
+    assert.equal(formatDaySpan("2027-04-29", "2027-04-29", true), "29 Nisan 2027");
+    assert.equal(formatDaySpan("2027-04-29", "2027-04-30", true), "29 – 30 Nisan 2027");
+    assert.equal(formatDaySpan("2026-12-30", "2027-01-02", true), "30 Aralık 2026 – 2 Ocak 2027");
+  });
+
+  test("formatEventWhen gives the days in place of a date and hour", () => {
+    assert.equal(formatEventWhen(CONCERT), "29 Nisan 2027, 20:00");
+    assert.equal(formatEventWhen(KURULTAY), "29 – 30 Nisan 2027");
+    assert.equal(formatEventWhen(ONE_DAY), "29 Nisan 2027");
+  });
+
+  describe("formatCardWhen", () => {
+    test("an event with an hour reads as it always has", () => {
+      assert.equal(formatCardWhen(CONCERT, true, at("2027-04-20")), "20:00");
+      assert.equal(formatCardWhen(CONCERT, false, at("2027-04-20")), "Per 20:00");
+      assert.equal(formatCardWhen(CONCERT, false, at("2027-04-29")), "Bugün 20:00");
+      assert.equal(formatCardWhen(CONCERT, false, at("2027-04-28")), "Yarın 20:00");
+    });
+
+    test("several days without an hour read as their range", () => {
+      assert.equal(formatCardWhen(KURULTAY, false, at("2027-04-20")), "29 – 30 Nisan");
+      assert.equal(formatCardWhen(KURULTAY, true, at("2027-04-20")), "29 – 30 Nisan");
+      // Its second day: still the range, not "Bugün" with a midnight hour.
+      assert.equal(formatCardWhen(KURULTAY, false, at("2027-04-30")), "29 – 30 Nisan");
+    });
+
+    test("one day without an hour reads as the day, never as 00:00", () => {
+      assert.equal(formatCardWhen(ONE_DAY, false, at("2027-04-20")), "Perşembe");
+      assert.equal(formatCardWhen(ONE_DAY, false, at("2027-04-29")), "Bugün");
+      assert.equal(formatCardWhen(ONE_DAY, false, at("2027-04-28")), "Yarın");
+      // Under a heading that already names the day there is only this to say.
+      assert.equal(formatCardWhen(ONE_DAY, true, at("2027-04-20")), "Saat belirtilmemiş");
+    });
+  });
+
+  describe("eventPageWhen", () => {
+    test("an event with an hour has its day and its hours", () => {
+      assert.deepEqual(eventPageWhen(CONCERT), { date: "29 Nisan Perşembe", hours: "20:00" });
+      assert.deepEqual(eventPageWhen({ start_at: "2027-04-29T17:00:00.000Z", end_at: "2027-04-29T19:00:00.000Z" }), {
+        date: "29 Nisan Perşembe",
+        hours: "20:00 – 22:00",
+      });
+      // Past midnight: the end names its own day.
+      assert.deepEqual(eventPageWhen({ start_at: "2027-04-29T19:00:00.000Z", end_at: "2027-04-29T22:00:00.000Z" }), {
+        date: "29 Nisan Perşembe",
+        hours: "22:00 – 30 Nisan 2027, 01:00",
+      });
+      // A source that repeats the start as the end has given no end.
+      assert.deepEqual(eventPageWhen({ start_at: "2027-04-29T17:00:00.000Z", end_at: "2027-04-29T17:00:00.000Z" }), {
+        date: "29 Nisan Perşembe",
+        hours: "20:00",
+      });
+    });
+
+    test("an event without one has its days and no hours", () => {
+      assert.deepEqual(eventPageWhen(KURULTAY), { date: "29 – 30 Nisan", hours: null });
+      assert.deepEqual(eventPageWhen(ONE_DAY), { date: "29 Nisan Perşembe", hours: null });
+    });
   });
 });

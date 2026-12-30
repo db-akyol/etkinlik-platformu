@@ -14,6 +14,7 @@ import {
   SideFilters,
   type CategoryOption,
 } from "@/components/ListingFilters";
+import { eventDayKeys, isOnDay, listingDayKey } from "@/lib/day-events";
 import { groupSessions, type SessionGroup } from "@/lib/event-groups";
 import {
   buildListingHref,
@@ -24,13 +25,7 @@ import {
   parseDayParam,
   type ListingParams,
 } from "@/lib/event-filters";
-import {
-  formatDayLong,
-  formatEventDateTime,
-  istanbulDayKey,
-  listingSection,
-  splitEventTitle,
-} from "@/lib/format-event";
+import { formatDayLong, formatEventWhen, listingSection, splitEventTitle } from "@/lib/format-event";
 import { istanbulTodayDateString } from "@/lib/istanbul-time";
 import { getActiveCity, getCategories, getUpcomingEvents, settle } from "@/lib/public-data";
 import { createClient } from "@/lib/supabase/server";
@@ -126,14 +121,17 @@ export default async function EventListing({
   );
   const inCategory = (group: SessionGroup<EventWithRelations>) =>
     !kategori || group.sessions[0].category?.slug === kategori;
+  // An event without an hour is on each of its days, not only the first
+  // (lib/day-events.ts): a day picked in the calendar finds it, and the
+  // calendar marks all of them that are still ahead.
   const sessionOnDay = (group: SessionGroup<EventWithRelations>) =>
-    gun ? group.sessions.find((session) => istanbulDayKey(session.start_at) === gun) : group.sessions[0];
+    gun ? group.sessions.find((session) => isOnDay(session, gun)) : group.sessions[0];
 
   const eventDays = [
-    ...new Set(
-      groups.filter(inCategory).flatMap((group) => group.sessions.map((s) => istanbulDayKey(s.start_at))),
-    ),
-  ].sort();
+    ...new Set(groups.filter(inCategory).flatMap((group) => group.sessions.flatMap((s) => eventDayKeys(s)))),
+  ]
+    .filter((day) => day >= todayKey)
+    .sort();
 
   const groupsOnDay = groups.filter((group) => sessionOnDay(group));
   const categoryOptions: CategoryOption[] = (categories ?? []).map((category) => ({
@@ -147,9 +145,11 @@ export default async function EventListing({
     .sort((a, b) => a.session.start_at.localeCompare(b.session.start_at));
 
   // Items are already in start order, so sections come out in order too.
+  // One that began before today and is still on (no hour, several days) is
+  // first in that order and goes under today.
   const sections = new Map<string, { title: string; detail: string; items: ListingItem[] }>();
   for (const item of items) {
-    const section = listingSection(istanbulDayKey(item.session.start_at), todayKey);
+    const section = listingSection(listingDayKey(item.session, todayKey), todayKey);
     const existing = sections.get(section.key);
     if (existing) existing.items.push(item);
     else sections.set(section.key, { title: section.title, detail: section.detail, items: [item] });
@@ -170,7 +170,7 @@ export default async function EventListing({
       lat: session.venue!.lat!,
       lng: session.venue!.lng!,
       title: splitEventTitle(session.title).title,
-      subtitle: `${formatEventDateTime(session.start_at)} · ${session.venue!.name}`,
+      subtitle: `${formatEventWhen(session)} · ${session.venue!.name}`,
       href: `/etkinlik/${session.id}`,
     }));
 

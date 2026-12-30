@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { formatEventDateTime } from "@/lib/format-event";
+import { formatEventWhen } from "@/lib/format-event";
 import type { EventRow, Venue } from "@/lib/supabase/types";
 import { approveEvent, rejectEvent } from "./actions";
 
@@ -154,7 +154,7 @@ export default async function AdminDashboardPage({
                       </Link>
                     </td>
                     <td className="py-2 pr-4 whitespace-nowrap">
-                      {formatEventDateTime(event.start_at)}
+                      {formatEventWhen(event)}
                     </td>
                     <td className="max-w-[12rem] truncate py-2 pr-4">
                       {event.venue?.name ?? <span className="opacity-50">—</span>}

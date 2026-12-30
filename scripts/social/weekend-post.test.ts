@@ -371,3 +371,32 @@ describe("a post for an occasion", () => {
     assert.equal(hashtags, "#diyarbakır #diyarbakıretkinlik #amed #diyarbakırkonser #diyarbakırtiyatro #etkinlik #konser #tiyatro");
   });
 });
+
+describe("an event without an hour", () => {
+  // The university's symposium: listed by its days alone and stored from
+  // 00:00 of the first to 23:59 of the last (lib/day-events.ts).
+  const symposium = event("40. Ulusal Dilbilim Kurultayı", "2026-12-11T21:00:00.000Z", {
+    end_at: "2026-12-13T20:59:00.000Z",
+    venue_id: "v9",
+    venue: { name: "Dicle Üniversitesi" },
+  });
+  const concert = event("Babetna Konseri", "2026-12-12T18:00:00.000Z");
+
+  test("is listed on each of its days, with no hour", () => {
+    const post = buildWeekendPost([symposium, concert], "2026-12-12", "2026-12-13");
+    assert.deepEqual(
+      post.days.map((day) => [day.label, day.items.map((item) => [item.time, item.title])]),
+      [
+        ["12 Aralık Cumartesi", [["", "40. Ulusal Dilbilim Kurultayı"], ["21:00", "Babetna Konseri"]]],
+        ["13 Aralık Pazar", [["", "40. Ulusal Dilbilim Kurultayı"]]],
+      ],
+    );
+  });
+
+  test("the caption gives its line without a midnight hour", () => {
+    const caption = buildCaption(buildWeekendPost([symposium, concert], "2026-12-12", "2026-12-13"));
+    assert.ok(caption.includes("• 40. Ulusal Dilbilim Kurultayı — Dicle Üniversitesi"), caption);
+    assert.equal(caption.includes("00:00"), false);
+    assert.ok(caption.includes("• 21:00 Babetna Konseri"), caption);
+  });
+});
