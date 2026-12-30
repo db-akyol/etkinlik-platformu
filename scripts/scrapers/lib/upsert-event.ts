@@ -102,7 +102,19 @@
  * source whose page sells no tickets (DETAILS_ONLY_HOSTS) leaves the link of
  * a row another source listed earlier in the same run — see the update
  * below, and `wroteThisRun` for what the link used to do besides.
+ *
+ * --- A listing without an hour ---------------------------------------------
+ *
+ * The university lists a symposium by its days alone, and it is stored from
+ * 00:00 of the first to 23:59 of the last (lib/day-events.ts). Two things
+ * follow here. Such a listing, finding on its first day a row another source
+ * gave an hour, leaves that hour and its link alone: it has none to put in
+ * their place. And a source with one page per event is looked for by that
+ * page before anything but an exact match (`pageIsTheEvent`), so that the
+ * row takes the hour the page states later, or the days it is moved to,
+ * rather than a second row appearing beside it.
  */
+import { dayEventDays } from "../../../lib/day-events";
 import type { EventRow } from "../../../lib/supabase/types";
 import {
   istanbulCalendarDate,
@@ -113,6 +125,17 @@ import {
 import type { SupabaseAdminClient } from "./supabase-admin";
 
 export type UpsertScrapedEventInput = Omit<EventRow, "id" | "created_at" | "status">;
+
+export interface UpsertScrapedEventOptions {
+  /**
+   * The source gives every event a page of its own and puts nothing else on
+   * it (the university's activity pages). A row carrying that page's link is
+   * then the event, whatever start it is stored under. Not for a source
+   * that lists a show's sessions on one page: its second session would take
+   * the first one's row.
+   */
+  pageIsTheEvent?: boolean;
+}
 
 export type UpsertScrapedEventResult =
   | { action: "inserted" | "updated"; id: string }
@@ -186,8 +209,8 @@ type SameDayRow = {
  * `start_at` — see the file header's "Fallback lookup" section.
  *
  * `sourceUrl` is the link the row is stored with. `startAt` is given for a
- * row found under another start than the one asked for (the same-day
- * fallback): that row's own.
+ * row found by something other than its start (the same-day fallback, or
+ * its own page): that row's own. `byPage` marks the second.
  *
  * `venueId` is the venue of the event being looked for. No query filters on
  * it: each source's spelling of a hall is a venue row of its own. Its name
@@ -201,7 +224,10 @@ async function findExistingEvent(
   startAt: string,
   sourceUrl: string | null,
   venueId: string | null,
-): Promise<{ id: string; sourceUrl: string | null; startAt?: string } | null | { error: unknown }> {
+  pageIsTheEvent: boolean,
+): Promise<
+  { id: string; sourceUrl: string | null; startAt?: string; byPage?: true } | null | { error: unknown }
+> {
   const { data: exact, error: exactError } = await supabase
     .from("events")
     .select("id, source_url")
@@ -211,6 +237,26 @@ async function findExistingEvent(
 
   if (exactError) return { error: exactError };
   if (exact) return { id: exact.id as string, sourceUrl: (exact.source_url as string | null) ?? null };
+
+  if (pageIsTheEvent && sourceUrl !== null) {
+    const { data: ofPage, error: pageError } = await supabase
+      .from("events")
+      .select("id, start_at, source_url")
+      .eq("source_url", sourceUrl)
+      .limit(2);
+
+    if (pageError) return { error: pageError };
+    // Two rows with one page's link is not something this can settle; the
+    // lookups below go on as for any other source.
+    if (ofPage?.length === 1) {
+      return {
+        id: ofPage[0].id as string,
+        sourceUrl: (ofPage[0].source_url as string | null) ?? null,
+        startAt: ofPage[0].start_at as string,
+        byPage: true,
+      };
+    }
+  }
 
   const { data: sameTime, error: sameTimeError } = await supabase
     .from("events")
@@ -273,6 +319,7 @@ async function findExistingEvent(
 export async function upsertScrapedEvent(
   supabase: SupabaseAdminClient,
   event: UpsertScrapedEventInput,
+  options: UpsertScrapedEventOptions = {},
 ): Promise<UpsertScrapedEventResult> {
   const payload: Omit<EventRow, "id" | "created_at"> = {
     ...event,
@@ -291,6 +338,7 @@ export async function upsertScrapedEvent(
     payload.start_at,
     payload.source_url,
     payload.venue_id,
+    options.pageIsTheEvent === true,
   );
 
   if (existing && "error" in existing) {
@@ -334,19 +382,29 @@ export async function upsertScrapedEvent(
     // gives way as before. So does a row found under another hour: the link
     // and the hours go together, and one saying 19:30 that led to a page
     // saying 20:00 would be worse than either.
+    //
+    // The other way round for a listing without an hour (see the file
+    // header): found under another start, the row has an hour and this
+    // listing has none, so the row keeps its start, its end and the link
+    // they came with. Unless the row was found by the listing's own page:
+    // then the days are that page's own news, and they are written.
     const { status: _status, title: _title, ...content } = payload;
     const startMoved =
       existing.startAt !== undefined && Date.parse(existing.startAt) !== Date.parse(payload.start_at);
+    const keepsItsHours = startMoved && existing.byPage !== true && dayEventDays(payload) !== null;
     const keepsItsLink =
-      !startMoved &&
-      isOn(payload.source_url, DETAILS_ONLY_HOSTS) &&
-      existing.sourceUrl !== null &&
-      existing.sourceUrl !== payload.source_url &&
-      listed.has(existing.sourceUrl);
+      keepsItsHours ||
+      (!startMoved &&
+        isOn(payload.source_url, DETAILS_ONLY_HOSTS) &&
+        existing.sourceUrl !== null &&
+        existing.sourceUrl !== payload.source_url &&
+        listed.has(existing.sourceUrl));
     const updateFields = Object.fromEntries(
       Object.entries(content).filter(
         ([field, value]) =>
-          !(field === "source_url" && keepsItsLink) && (value !== null || (field === "end_at" && startMoved)),
+          !(field === "source_url" && keepsItsLink) &&
+          !((field === "start_at" || field === "end_at") && keepsItsHours) &&
+          (value !== null || (field === "end_at" && startMoved)),
       ),
     ) as Partial<typeof content>;
     const { error: updateError } = await supabase

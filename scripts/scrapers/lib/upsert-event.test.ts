@@ -27,7 +27,7 @@ import type { SupabaseAdminClient } from "./supabase-admin";
 
 interface RecordedCall {
   table: string;
-  op: "select-single" | "select-many" | "select-range" | "insert" | "update";
+  op: "select-single" | "select-many" | "select-range" | "select-page" | "insert" | "update";
   filters: Record<string, unknown>;
   columns?: string;
   payload?: Record<string, unknown>;
@@ -46,6 +46,9 @@ interface RecordedCall {
  *   - `.select(...).gte(...).lte(...)` awaited directly — the
  *     same-calendar-day, cross-source fallback, told from the one above by
  *     its range filters.
+ *   - `.select(...).eq("source_url", ...).limit(2)` awaited directly — the
+ *     rows carrying a page's link, asked for only on behalf of a source
+ *     whose page is the event; told from the others by its `.limit()`.
  *
  * Real `@supabase/supabase-js` builders are themselves thenable, so awaiting
  * one without `.maybeSingle()` resolves to `{ data: [...], error }` —
@@ -64,6 +67,9 @@ function fakeSupabase(opts: {
     venue?: { name: string } | null;
   }[];
   sameDayError?: unknown;
+  /** The rows that carry the listing's own page as their link. */
+  pageRows?: { id: string; start_at: string; source_url: string | null }[];
+  pageError?: unknown;
   /** The name of the venue the event is handed in with, as its row has it. */
   venueName?: string;
   venueError?: unknown;
@@ -81,7 +87,13 @@ function fakeSupabase(opts: {
       // with .gte()/.lte() — every other select-many call is the
       // same-start_at fallback.
       let isDayRange = false;
+      let isByPage = false;
       const builder = {
+        limit(count: number) {
+          assert.equal(count, 2);
+          isByPage = true;
+          return builder;
+        },
         eq(column: string, value: unknown) {
           filters[column] = value;
           return builder;
@@ -109,11 +121,18 @@ function fakeSupabase(opts: {
           return { data: opts.existing ?? null, error: opts.selectError ?? null };
         },
         then(onResolve: (v: { data: unknown; error: unknown }) => unknown, onReject: (e: unknown) => unknown) {
-          calls.push({ table, op: isDayRange ? "select-range" : "select-many", filters, columns });
+          calls.push({
+            table,
+            op: isByPage ? "select-page" : isDayRange ? "select-range" : "select-many",
+            filters,
+            columns,
+          });
           return Promise.resolve(
-            isDayRange
-              ? { data: opts.sameDayRows ?? [], error: opts.sameDayError ?? null }
-              : { data: opts.sameTimeRows ?? [], error: opts.sameTimeError ?? null },
+            isByPage
+              ? { data: opts.pageRows ?? [], error: opts.pageError ?? null }
+              : isDayRange
+                ? { data: opts.sameDayRows ?? [], error: opts.sameDayError ?? null }
+                : { data: opts.sameTimeRows ?? [], error: opts.sameTimeError ?? null },
           ).then(onResolve, onReject);
         },
       };
@@ -740,6 +759,138 @@ describe("upsertScrapedEvent — a source whose page sells no tickets", () => {
 
     const update = calls.find((c) => c.op === "update")!;
     assert.equal(update.payload!.source_url, SELLER_PAGE);
+  });
+});
+
+describe("upsertScrapedEvent — a source whose page is the event", () => {
+  // The university has one page per activity and one event on it. A
+  // symposium is listed with its days only and stored without an hour
+  // (lib/day-events.ts); when the page later states one, the same row has
+  // to take it, or the event is on the site twice.
+  const PAGE = "https://dicle.edu.tr/etkinlikler/1279?lang=tr";
+  const STORED = { id: "kurultay-row", start_at: "2027-04-28T21:00:00+00:00", source_url: PAGE };
+  const WITH_AN_HOUR: UpsertScrapedEventInput = {
+    ...INPUT,
+    title: "40. Ulusal Dilbilim Kurultayı",
+    start_at: "2027-04-29T07:00:00.000Z",
+    end_at: null,
+    price: null,
+    source_url: PAGE,
+  };
+
+  test("moves the row that carries the page's link to the new start", async () => {
+    const { client, calls } = fakeSupabase({ existing: null, pageRows: [STORED] });
+    const result = await upsertScrapedEvent(client, WITH_AN_HOUR, { pageIsTheEvent: true });
+
+    assert.deepEqual(result, { action: "updated", id: "kurultay-row" });
+    assert.equal(calls.some((c) => c.op === "insert"), false);
+    const update = calls.find((c) => c.op === "update")!;
+    assert.deepEqual(update.filters, { id: "kurultay-row" });
+    assert.equal(update.payload?.start_at, "2027-04-29T07:00:00.000Z");
+    // The stored end belonged to the days the row had; it goes with them.
+    assert.equal("end_at" in update.payload!, true);
+    assert.equal(update.payload?.end_at, null);
+    // Asked for by the page, and nothing more was looked up after it.
+    const lookup = calls.find((c) => c.op === "select-page")!;
+    assert.deepEqual(lookup.filters, { source_url: PAGE });
+    assert.equal(calls.some((c) => c.op === "select-many" || c.op === "select-range"), false);
+  });
+
+  test("an exact match is taken first, without asking for the page", async () => {
+    const { client, calls } = fakeSupabase({ existing: { id: "exact-row", source_url: PAGE }, pageRows: [STORED] });
+    const result = await upsertScrapedEvent(client, WITH_AN_HOUR, { pageIsTheEvent: true });
+
+    assert.deepEqual(result, { action: "updated", id: "exact-row" });
+    assert.equal(calls.some((c) => c.op === "select-page"), false);
+  });
+
+  test("does not ask for the page on behalf of any other source", async () => {
+    const { client, calls } = fakeSupabase({ existing: null, pageRows: [STORED] });
+    const result = await upsertScrapedEvent(client, WITH_AN_HOUR);
+
+    assert.equal(result.action, "inserted");
+    assert.equal(calls.some((c) => c.op === "select-page"), false);
+  });
+
+  test("goes on to the other lookups when two rows carry the page's link", async () => {
+    const { client, calls } = fakeSupabase({
+      existing: null,
+      pageRows: [STORED, { ...STORED, id: "another-row" }],
+    });
+    const result = await upsertScrapedEvent(client, WITH_AN_HOUR, { pageIsTheEvent: true });
+
+    assert.equal(result.action, "inserted");
+    assert.equal(calls.some((c) => c.op === "select-range"), true);
+  });
+
+  test("a failed lookup by the page is reported as an error, not silently inserted", async () => {
+    const { client, calls } = fakeSupabase({ existing: null, pageError: { message: "boom" } });
+    const result = await upsertScrapedEvent(client, WITH_AN_HOUR, { pageIsTheEvent: true });
+
+    assert.equal(result.action, "error");
+    assert.equal(calls.some((c) => c.op === "insert"), false);
+  });
+});
+
+describe("upsertScrapedEvent — a listing without an hour", () => {
+  // Stored from 00:00 of its first day to 23:59 of its last
+  // (lib/day-events.ts): 17 December 2026, Istanbul.
+  const NO_HOUR: UpsertScrapedEventInput = {
+    ...INPUT,
+    title: "Nostaljik Anadolu Rock Konseri",
+    start_at: "2026-12-16T21:00:00.000Z",
+    end_at: "2026-12-17T20:59:00.000Z",
+    price: null,
+    source_url: "https://dicle.edu.tr/etkinlikler/1421?lang=tr",
+  };
+  const SELLERS_ROW = {
+    id: "sellers-row",
+    title: "Nostaljik Anadolu Rock Konseri",
+    start_at: "2026-12-17T17:00:00+00:00",
+    source_url: "https://biletinial.com/tr-tr/muzik/nostaljik-anadolu-rock",
+  };
+
+  test("leaves the hour and the link of a row another source gave an hour", async () => {
+    const { client, calls } = fakeSupabase({ existing: null, sameDayRows: [SELLERS_ROW] });
+    const result = await upsertScrapedEvent(client, NO_HOUR);
+
+    assert.deepEqual(result, { action: "updated", id: "sellers-row" });
+    const update = calls.find((c) => c.op === "update")!;
+    assert.equal("start_at" in update.payload!, false);
+    assert.equal("end_at" in update.payload!, false);
+    assert.equal("source_url" in update.payload!, false);
+    // What it does know is still written.
+    assert.equal(update.payload?.description, NO_HOUR.description);
+  });
+
+  test("gives way to a listing that has an hour", async () => {
+    const stored = { ...SELLERS_ROW, id: "no-hour-row", start_at: NO_HOUR.start_at, source_url: NO_HOUR.source_url };
+    const { client, calls } = fakeSupabase({ existing: null, sameDayRows: [stored] });
+    const result = await upsertScrapedEvent(client, {
+      ...NO_HOUR,
+      start_at: "2026-12-17T17:00:00.000Z",
+      end_at: null,
+      source_url: SELLERS_ROW.source_url,
+    });
+
+    assert.deepEqual(result, { action: "updated", id: "no-hour-row" });
+    const update = calls.find((c) => c.op === "update")!;
+    assert.equal(update.payload?.start_at, "2026-12-17T17:00:00.000Z");
+    // Written though empty: the 23:59 that marked the row as having no hour
+    // must not stay on it.
+    assert.equal("end_at" in update.payload!, true);
+    assert.equal(update.payload?.end_at, null);
+  });
+
+  test("is written with its days when its own page moves them", async () => {
+    const stored = { id: "own-row", start_at: "2026-12-17T07:00:00+00:00", source_url: NO_HOUR.source_url };
+    const { client, calls } = fakeSupabase({ existing: null, pageRows: [stored] });
+    const result = await upsertScrapedEvent(client, NO_HOUR, { pageIsTheEvent: true });
+
+    assert.deepEqual(result, { action: "updated", id: "own-row" });
+    const update = calls.find((c) => c.op === "update")!;
+    assert.equal(update.payload?.start_at, NO_HOUR.start_at);
+    assert.equal(update.payload?.end_at, NO_HOUR.end_at);
   });
 });
 

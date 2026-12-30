@@ -12,10 +12,15 @@
  *   - `startDate`/`endDate` are DAYS (midnight Istanbul), not times. The
  *     time and the room are only in the body text, written by hand:
  *     "Tarih: 8 Aralık Salı / Saat: 13.00 / Yer: … Konferans Salonu".
- *   - So an event is kept only when a "Saat" can be read. That drops the
- *     multi-day academic symposiums, which state no hour — on purpose: they
- *     are not public events, and a made-up time would be worse than no
- *     listing.
+ *   - An activity with a "Saat" line is an event at that hour. One without
+ *     (the multi-day symposiums, mostly) is kept by its days and no hour is
+ *     made up for it: it is stored from 00:00 of its first day to 23:59 of
+ *     its last, which the site reads as "no hour stated" (lib/day-events.ts).
+ *     These were left out until 2026-12-30; the project owner asked for
+ *     everything the university lists.
+ *   - The last day is the API's `endDate`, unless the text states a range
+ *     that starts on the same day ("6–7 Mayıs 2027" under an end date of
+ *     8 May): then the text's, which is also what the description shows.
  *   - No price. University events are usually free but the API doesn't say
  *     so; price stays unknown rather than claiming "Ücretsiz".
  *
@@ -26,10 +31,16 @@
  * Rooms are prefixed with "Dicle Üniversitesi" when the text leaves it out
  * ("Resim Fuaye Alanı"), so every hall lands on the one venue page (see
  * KNOWN_VENUES in lib/venue-pages.ts).
+ *
+ * One activity is one page and one event. The row is therefore looked for
+ * by its page first (`pageIsTheEvent` in lib/upsert-event.ts): when the
+ * university adds or moves the hour, the row moves with it instead of a
+ * second one appearing beside it.
  */
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { dayEventDays, dayEventTimes } from "../../lib/day-events";
 import { fetchWithRetry, LIST_PAGE_NETWORK_DELAYS_MS } from "./lib/fetch-retry";
 import { normalizeText, parseIstanbulLocalTime } from "./lib/normalize";
 import { turkishProxyFetch } from "./lib/proxy-fetch";
@@ -51,6 +62,7 @@ export type DicleActivity = {
     languageCode: string;
     title: string;
     startDate: string | null;
+    endDate?: string | null;
     contentData: { data?: string } | string | null;
     isPublished?: boolean;
   }[];
@@ -93,6 +105,36 @@ export function parseHours(lines: string[]): { start: string; end: string | null
   return null;
 }
 
+const MONTHS = [
+  "ocak", "şubat", "mart", "nisan", "mayıs", "haziran", "temmuz", "ağustos", "eylül", "ekim", "kasım", "aralık",
+];
+
+/** "YYYY-MM-DD" for a day that exists, or null ("31 Nisan"). */
+function calendarDay(year: number, month: number, day: number): string | null {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * "29-30 Nisan 2027", "6–7 Mayıs 2027", "Tarih: 14–15 Ekim 2027" → the first
+ * and last day, as "YYYY-MM-DD". Only a line that is a range of days within
+ * one month, the way the university writes its symposiums; a deadline
+ * ("Özet gönderim son tarihi: 15 Ocak 2027") is not one.
+ */
+export function parseDayRange(lines: string[]): { from: string; to: string } | null {
+  for (const line of lines) {
+    const match = line.match(/^(?:Tarih\s*:?\s*)?(\d{1,2})\s*[–—-]\s*(\d{1,2})\s+(\p{L}+)\s+(\d{4})(?!\d)/iu);
+    if (!match) continue;
+    const month = MONTHS.indexOf(match[3].toLocaleLowerCase("tr-TR")) + 1;
+    if (month === 0) continue;
+    const from = calendarDay(Number(match[4]), month, Number(match[1]));
+    const to = calendarDay(Number(match[4]), month, Number(match[2]));
+    if (from && to && to > from) return { from, to };
+  }
+  return null;
+}
+
 /** "Yer: …" → the room, under the university's name. */
 export function parseVenue(lines: string[]): string {
   for (const line of lines) {
@@ -117,23 +159,39 @@ function istanbulDay(iso: string): string {
   return new Date(new Date(iso).getTime() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
-/** An event for one activity, or null when it has no readable hour (see the file header). */
+/** The last day of an activity with no stated hour (see the file header for which source wins). */
+function lastDayOf(firstDay: string, endDate: string | null | undefined, lines: string[]): string {
+  const stated = parseDayRange(lines);
+  if (stated && stated.from === firstDay) return stated.to;
+  const end = endDate ? istanbulDay(endDate) : firstDay;
+  return end > firstDay ? end : firstDay;
+}
+
+/**
+ * An event for one activity: at its stated hour, or by its days when it
+ * states none (see the file header). Null for one that is unpublished or
+ * has no title or date.
+ */
 export function activityToEvent(activity: DicleActivity): ScrapedEventInput | null {
   const tr = activity.localizations.find((l) => l.languageCode === "tr") ?? activity.localizations[0];
   if (!tr || tr.isPublished === false || !tr.title || !tr.startDate) return null;
 
   const lines = bodyLines(tr.contentData);
   const hours = parseHours(lines);
-  if (!hours) return null;
-
   const day = istanbulDay(tr.startDate);
+  const times = hours
+    ? {
+        start_at: parseIstanbulLocalTime(`${day}T${hours.start}:00`),
+        end_at: hours.end && hours.end > hours.start ? parseIstanbulLocalTime(`${day}T${hours.end}:00`) : null,
+      }
+    : dayEventTimes(day, lastDayOf(day, tr.endDate, lines));
+
   const title = normalizeText(tr.title).replace(/^[“"”]+|[“"”]+$/g, "");
   const image = activity.media?.[0]?.url;
   return {
     title,
     description: lines.join("\n") || null,
-    start_at: parseIstanbulLocalTime(`${day}T${hours.start}:00`),
-    end_at: hours.end && hours.end > hours.start ? parseIstanbulLocalTime(`${day}T${hours.end}:00`) : null,
+    ...times,
     venue_name: parseVenue(lines),
     category_name: categoryFor(title),
     price: null,
@@ -159,18 +217,22 @@ async function fetchAndParse(): Promise<{ events: ScrapedEventInput[]; total: nu
   const activities = body.data?.list;
   if (!Array.isArray(activities)) throw new Error(`[${SOURCE_NAME}] unexpected response shape`);
 
+  // Not over yet: an event without an hour is still on through its last day.
   const events = activities
     .map(activityToEvent)
     .filter((event): event is ScrapedEventInput => event !== null)
-    .filter((event) => new Date(event.start_at).getTime() >= Date.now());
+    .filter((event) => Date.parse(event.end_at ?? event.start_at) >= Date.now());
   return { events, total: activities.length };
 }
 
 export async function run(): Promise<ScrapeRunResult> {
   console.log(`[${SOURCE_NAME}] fetching activities...`);
   const { events: items, total } = await fetchAndParse();
+  const withoutHour = items.filter(
+    (item) => dayEventDays({ start_at: item.start_at, end_at: item.end_at ?? null }) !== null,
+  ).length;
   console.log(
-    `[${SOURCE_NAME}] ${total} upcoming activity(ies) listed, ${items.length} with a stated hour kept.`,
+    `[${SOURCE_NAME}] ${total} upcoming activity(ies) listed, ${items.length} kept (${withoutHour} with no stated hour, by their days).`,
   );
 
   let supabase;
@@ -195,20 +257,24 @@ export async function run(): Promise<ScrapeRunResult> {
         resolveVenueId(supabase, cityId, item.venue_name),
         resolveCategoryId(supabase, item.category_name),
       ]);
-      const result = await upsertScrapedEvent(supabase, {
-        title: item.title,
-        description: item.description,
-        start_at: item.start_at,
-        end_at: item.end_at ?? null,
-        city_id: cityId,
-        venue_id: venueId,
-        category_id: categoryId,
-        price: item.price,
-        source_type: "scraped",
-        source_url: item.source_url,
-        image_url: item.image_url,
-        created_by: null,
-      });
+      const result = await upsertScrapedEvent(
+        supabase,
+        {
+          title: item.title,
+          description: item.description,
+          start_at: item.start_at,
+          end_at: item.end_at ?? null,
+          city_id: cityId,
+          venue_id: venueId,
+          category_id: categoryId,
+          price: item.price,
+          source_type: "scraped",
+          source_url: item.source_url,
+          image_url: item.image_url,
+          created_by: null,
+        },
+        { pageIsTheEvent: true },
+      );
       if (result.action === "error") {
         errors++;
         console.error(`[${SOURCE_NAME}] upsert FAILED for "${item.title}":`, result.error);
