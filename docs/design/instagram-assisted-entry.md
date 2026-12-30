@@ -53,6 +53,10 @@ implementation:
      guessed — the prompt says so explicitly. A malformed/non-JSON response
      is treated as "extraction failed," not silently retried with a
      fallback guess.
+   - The prompt states the day it is asked on (Istanbul). A poster seldom
+     gives the year and the model has no clock, so a date without a year is
+     resolved against that day: this year if it is still to come, next year
+     if it has passed.
 4. The **same form component `/admin/events/new` already renders** is
    re-rendered, pre-filled with whatever the extraction returned (including
    the already-uploaded image's public URL in the `image_url` field) and

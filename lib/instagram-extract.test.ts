@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { parseExtractionResponse, EMPTY_EXTRACTED_FIELDS } from "./instagram-extract";
+import type Anthropic from "@anthropic-ai/sdk";
+
+import {
+  buildExtractionPrompt,
+  extractEventFromImage,
+  parseExtractionResponse,
+  EMPTY_EXTRACTED_FIELDS,
+} from "./instagram-extract";
+import { istanbulTodayDateString } from "./istanbul-time";
 
 describe("parseExtractionResponse", () => {
   test("parses a full valid JSON response", () => {
@@ -102,5 +110,73 @@ describe("parseExtractionResponse", () => {
     });
 
     assert.equal(parseExtractionResponse(raw).title, "Dodan Konseri");
+  });
+});
+
+// A poster seldom gives the year ("5 Ocak Salı, 20.00"), and the model has no
+// clock: asked without the day, it can only guess which January is meant. The
+// prompt used to leave the day out and to name one year, 2026, in its example.
+describe("buildExtractionPrompt", () => {
+  test("says what day it is asked on", () => {
+    const prompt = buildExtractionPrompt("5 Ocak Salı 20.00'de buluşuyoruz", "2026-12-30");
+
+    assert.match(prompt, /2026-12-30/);
+    assert.match(prompt, /30 Aralık 2026/);
+    assert.match(prompt, /Çarşamba/);
+  });
+
+  test("names the year a date without one falls in, before and after today", () => {
+    const prompt = buildExtractionPrompt("5 Ocak Salı 20.00'de buluşuyoruz", "2026-12-30");
+
+    assert.match(prompt, /2027/);
+  });
+
+  test("names no year that is over", () => {
+    const prompt = buildExtractionPrompt("5 Ocak Salı 20.00'de buluşuyoruz", "2027-01-02");
+
+    assert.match(prompt, /2 Ocak 2027/);
+    assert.doesNotMatch(prompt, /2026/);
+  });
+});
+
+describe("extractEventFromImage", () => {
+  /** A client that answers every request with `text`, and what it was sent. */
+  function stubClient(text: string) {
+    const sent: { messages: { content: { type: string; text?: string }[] }[] }[] = [];
+    const client = {
+      messages: {
+        create: async (request: (typeof sent)[number]) => {
+          sent.push(request);
+          return { content: [{ type: "text", text }] };
+        },
+      },
+    };
+    return { client: client as unknown as Anthropic, sent };
+  }
+
+  const poster = { captionText: "5 Ocak Salı 20.00", imageBase64: "AAAA", imageMediaType: "image/jpeg" };
+
+  const promptOf = (request: ReturnType<typeof stubClient>["sent"][number]) =>
+    request.messages[0].content.find((block) => block.type === "text")?.text ?? "";
+
+  test("sends the day along with the poster", async () => {
+    const { client, sent } = stubClient('{"title": "Dodan Konseri", "start_at": "2027-01-05T20:00"}');
+
+    const fields = await extractEventFromImage(client, poster, "2026-12-30");
+
+    assert.match(promptOf(sent[0]), /30 Aralık 2026/);
+    assert.equal(fields.start_at, "2027-01-05T20:00");
+  });
+
+  test("takes today in Istanbul when no day is given", async () => {
+    const { client, sent } = stubClient("{}");
+
+    // Read on both sides of the call, in case midnight falls between them.
+    const before = istanbulTodayDateString();
+    await extractEventFromImage(client, poster);
+    const after = istanbulTodayDateString();
+
+    const prompt = promptOf(sent[0]);
+    assert.ok(prompt.includes(before) || prompt.includes(after), `no ${before} in the prompt`);
   });
 });

@@ -10,11 +10,14 @@
  * NEVER coerce a wrong-shaped value into looking valid — a start_at that
  * isn't exactly "YYYY-MM-DDTHH:mm" is nulled out rather than guessed at,
  * because a wrong stored date is worse than a blank one a human then fills
- * in. `extractEventFromImage` (the actual network call) is NOT unit-tested
- * here, matching every other source in this repo that calls a live network
- * API — see lib/instagram-extract.test.ts's header.
+ * in. `extractEventFromImage` is tested with a stand-in client, and only for
+ * what it sends (the prompt has to carry the day it is asked on); the live
+ * call itself is not tested, like every other source in this repo that
+ * calls a network API.
  */
 import type Anthropic from "@anthropic-ai/sdk";
+
+import { istanbulTodayDateString } from "@/lib/istanbul-time";
 
 export interface ExtractedEventFields {
   title: string | null;
@@ -84,18 +87,35 @@ export function parseExtractionResponse(raw: string): ExtractedEventFields {
  * Turkey local wall-clock time — matches `<input type="datetime-local">`'s
  * "YYYY-MM-DDTHH:mm" shape so the extracted value can go straight into
  * EventFormFields' defaultValue with no further conversion.
+ *
+ * `today` is the Istanbul calendar day, "YYYY-MM-DD". A poster seldom gives
+ * the year ("5 Ocak Salı, 20.00") and the model has no clock, so the prompt
+ * says what day it is and which year a date without one falls in. Every year
+ * in it comes from `today`: a fixed one in the example would be last year's
+ * before long, and the model leans on what it is shown.
  */
-export function buildExtractionPrompt(captionText: string): string {
+export function buildExtractionPrompt(captionText: string, today: string): string {
+  const year = Number(today.slice(0, 4));
+  const todayInWords = new Intl.DateTimeFormat("tr-TR", {
+    timeZone: "Europe/Istanbul",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(`${today}T12:00:00+03:00`));
+
   return `Bu bir Instagram etkinlik duyurusu. Ekli görseli (poster) ve aşağıdaki caption metnini incele, etkinlik bilgilerini SADECE aşağıdaki JSON şemasıyla, başka hiçbir açıklama veya markdown olmadan döndür:
 
 {"title": string|null, "description": string|null, "start_at": string|null, "end_at": string|null, "venue_name": string|null, "price": string|null}
 
+Bugün ${todayInWords} (${today}), Türkiye saatiyle.
+
 Kurallar:
-- start_at ve end_at, "YYYY-MM-DDTHH:mm" formatında Türkiye yerel saatiyle olmalı (örnek: "2026-09-18T20:00"). Tarih veya saat net değilse null bırak, TAHMİN ETME.
+- start_at ve end_at, "YYYY-MM-DDTHH:mm" formatında Türkiye yerel saatiyle olmalı (örnek: bugün saat 20:00 için "${today}T20:00"). Tarih veya saat net değilse null bırak, TAHMİN ETME.
 - Bir alanı görselden veya metinden net olarak çıkaramıyorsan null bırak, uydurma.
 - price sadece görsel veya metinde açıkça yazıyorsa doldur (örnek: "150 TL", "Ücretsiz"); yoksa null.
 - description, caption'ın kısa bir özeti olabilir; caption boşsa null.
-- Yıl belirtilmemişse ve tarih geçmişte kalıyor gibi görünüyorsa, önümüzdeki en yakın uygun yılı varsay.
+- Duyuruda yıl yazmıyorsa etkinlik bugün ya da daha sonradır: gün ve ay ${year} içinde bugün ya da bugünden sonraysa ${year}, bugünden önceyse ${year + 1} yaz.
 
 Caption metni:
 """
@@ -117,6 +137,7 @@ type SupportedImageMediaType = "image/jpeg" | "image/png" | "image/gif" | "image
 export async function extractEventFromImage(
   anthropic: Anthropic,
   params: { captionText: string; imageBase64: string; imageMediaType: string },
+  today: string = istanbulTodayDateString(),
 ): Promise<ExtractedEventFields> {
   try {
     const response = await anthropic.messages.create({
@@ -134,7 +155,7 @@ export async function extractEventFromImage(
                 data: params.imageBase64,
               },
             },
-            { type: "text", text: buildExtractionPrompt(params.captionText) },
+            { type: "text", text: buildExtractionPrompt(params.captionText, today) },
           ],
         },
       ],
