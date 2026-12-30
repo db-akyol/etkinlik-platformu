@@ -79,7 +79,7 @@ interface RegisteredParser {
    * gone from an event still listed. `wholeListing` says whether a run that
    * went well is sure to have seen every event the source lists
    * (biletinial.com, biletix.com: a page that fails stops the run) or part
-   * of the listing can go missing unnoticed (bubilet.com.tr): only in the
+   * of the listing can be missing from it (bubilet.com.tr): only in the
    * first case is an event reported whose page was not listed at all.
    *
    * Leave it out when the listing is cut short by design (the
@@ -111,11 +111,14 @@ const PARSERS: RegisteredParser[] = [
   // Observed 2026-09-16: 59 unique events across the 4 category tags
   // bubilet.ts fetches (43 Konser, 15 Tiyatro, 1 Atölye, 0 Spor that day) —
   // set well below that so an ordinarily-quiet Spor/Atölye day doesn't trip
-  // this, but a Cloudflare-bypass or page-structure break still does.
+  // this, but a changed response still does. The source turning the whole
+  // listing away (HTTP 403 from its bot protection, every run from
+  // 2026-12-26) is not this: bubilet.ts raises that as the source being
+  // unreachable, to be counted like any other.
   // Every date of an event is read, so a session gone from an event that is
-  // still listed counts. An event that was not listed does not:
-  // bubilet_fetch.py skips a category it cannot fetch and carries on, so a
-  // run that looks whole may have missed part of the listing.
+  // still listed counts. An event that was not listed does not: a category
+  // the source refuses is skipped and the rest stored, so a run that went
+  // well may have read part of the listing only.
   {
     name: "bubilet.com.tr",
     run: runBubilet,

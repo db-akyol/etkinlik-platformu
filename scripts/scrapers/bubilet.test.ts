@@ -8,7 +8,7 @@ process.env.TZ = "America/New_York";
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { itemToEvents, sessionDates, type BubiletRawEvent } from "./bubilet";
+import { itemToEvents, refusalOf, sessionDates, type BubiletRawEvent, type BubiletRefusal } from "./bubilet";
 
 const SAMPLE: BubiletRawEvent = {
   id: 19691,
@@ -161,5 +161,39 @@ describe("sessionDates", () => {
       "2027-01-10T17:30:00.000Z",
       "2027-02-19T17:30:00.000Z",
     ]);
+  });
+});
+
+describe("refusalOf", () => {
+  const refused = (category: string, tag: number, status = 403): BubiletRefusal => ({ tag, category, status });
+
+  test("has nothing to say when every category came through", () => {
+    assert.equal(refusalOf({ events: [SAMPLE], refused: [] }), null);
+  });
+
+  test("has nothing to say when the source answered and listed no events", () => {
+    // Read and found empty is for the runner to doubt (a changed response),
+    // not a refusal.
+    assert.equal(refusalOf({ events: [], refused: [] }), null);
+  });
+
+  test("says nothing was read when every category was refused", () => {
+    assert.deepEqual(refusalOf({ events: [], refused: [refused("Konser", 2), refused("Tiyatro", 1)] }), {
+      nothingRead: true,
+      detail: "Konser: HTTP 403, Tiyatro: HTTP 403",
+    });
+  });
+
+  test("says nothing was read when the categories that did answer were empty", () => {
+    // Atölye and Spor often list nothing: their empty answers are not a
+    // listing that was read.
+    assert.equal(refusalOf({ events: [], refused: [refused("Konser", 2)] })?.nothingRead, true);
+  });
+
+  test("says what was refused when the rest came through", () => {
+    assert.deepEqual(refusalOf({ events: [SAMPLE], refused: [refused("Tiyatro", 1, 429)] }), {
+      nothingRead: false,
+      detail: "Tiyatro: HTTP 429",
+    });
   });
 });

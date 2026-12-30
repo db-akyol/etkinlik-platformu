@@ -25,6 +25,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { SourceUnreachableError } from "./lib/fetch-retry";
 import { getSupabaseAdmin, MissingSupabaseConfigError } from "./lib/supabase-admin";
 import { getDiyarbakirCityId, resolveCategoryId, resolveVenueId } from "./lib/resolve-refs";
 import { upsertScrapedEvent } from "./lib/upsert-event";
@@ -34,8 +35,7 @@ import type { ScrapedEventInput, ScrapeRunResult } from "./lib/types";
 const SOURCE_NAME = "bubilet.com.tr";
 const FETCH_SCRIPT = fileURLToPath(new URL("./bubilet_fetch.py", import.meta.url));
 
-/** The exact shape bubilet_fetch.py writes to its output file — see that
- *  file's `parse_item()`. */
+/** One event as bubilet_fetch.py writes it — see that file's `parse_item()`. */
 export interface BubiletRawEvent {
   id: number;
   title: string | null;
@@ -56,6 +56,36 @@ export interface BubiletRawEvent {
   image_url: string | null;
 }
 
+/** A category the source would not hand over, and the status it answered with. */
+export interface BubiletRefusal {
+  /** bubilet's own id of the category. */
+  tag: number;
+  category: string;
+  status: number;
+}
+
+/** What bubilet_fetch.py writes to its output file. */
+export interface BubiletFetchOutput {
+  events: BubiletRawEvent[];
+  refused: BubiletRefusal[];
+}
+
+/**
+ * How a fetch that was turned away, in part or in whole, is to be taken;
+ * null when every category came through.
+ *
+ * `nothingRead` is the source refusing all that could have held an event:
+ * it was not read this run, which is another matter than reading it and
+ * finding it empty (a changed response: findSilentFailures in run-all.ts).
+ */
+export function refusalOf(output: BubiletFetchOutput): { nothingRead: boolean; detail: string } | null {
+  if (output.refused.length === 0) return null;
+  return {
+    nothingRead: output.events.length === 0,
+    detail: output.refused.map(({ category, status }) => `${category}: HTTP ${status}`).join(", "),
+  };
+}
+
 /**
  * Which Python command to try, and in what order. On a real install
  * `python3`/`python` are interchangeable, but on Windows *without* Python
@@ -74,7 +104,7 @@ const PYTHON_CANDIDATES = process.platform === "win32" ? ["python", "python3"] :
 /**
  * Runs bubilet_fetch.py as a subprocess and returns its parsed output.
  */
-async function fetchViaPython(): Promise<BubiletRawEvent[]> {
+async function fetchViaPython(): Promise<BubiletFetchOutput> {
   const dir = await mkdtemp(join(tmpdir(), "bubilet-"));
   const outputPath = join(dir, `${randomUUID()}.json`);
 
@@ -84,7 +114,7 @@ async function fetchViaPython(): Promise<BubiletRawEvent[]> {
       try {
         await runPython(pythonBin, outputPath);
         const raw = await readFile(outputPath, "utf-8");
-        return JSON.parse(raw) as BubiletRawEvent[];
+        return JSON.parse(raw) as BubiletFetchOutput;
       } catch (err) {
         lastError = err;
       }
@@ -177,7 +207,21 @@ export function itemToEvents(item: BubiletRawEvent): ScrapedEventInput[] {
 export async function run(): Promise<ScrapeRunResult> {
   console.log(`[${SOURCE_NAME}] fetching via bubilet_fetch.py...`);
 
-  const rawItems = await fetchViaPython();
+  const output = await fetchViaPython();
+  const refusal = refusalOf(output);
+  if (refusal?.nothingRead) {
+    // Not an empty listing, and not ours to get around: run-all.ts counts
+    // the runs this lasts, as for a source that does not answer at all.
+    throw new SourceUnreachableError(`[${SOURCE_NAME}] the source refused the listing (${refusal.detail}).`);
+  }
+  if (refusal) {
+    console.log(
+      `::warning::${SOURCE_NAME} refused part of its listing (${refusal.detail}). ` +
+        `The events of those categories were not read this run.`,
+    );
+  }
+
+  const rawItems = output.events;
   console.log(`[${SOURCE_NAME}] received ${rawItems.length} raw item(s).`);
 
   // Say which events list more than one date, and how many of those dates

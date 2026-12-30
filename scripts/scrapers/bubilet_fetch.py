@@ -19,6 +19,12 @@ Python; the part that actually has to stay correct and testable (field
 mapping) is TypeScript like the rest of the codebase.
 
 Usage: python bubilet_fetch.py <output-json-path>
+
+The output is {"events": [...], "refused": [...]}: the events that were
+read, and the categories the source would not hand over, each with the HTTP
+status it answered with. A refusal is reported, not hidden: bubilet.ts
+decides from it whether the source was read at all, and a category that was
+turned away must not look like one that lists nothing.
 """
 import json
 import sys
@@ -129,6 +135,8 @@ def parse_item(item, category_name):
 
 
 def fetch_tag(scraper, tag_id, category_name):
+    """The events of one category, and the HTTP status the source answered
+    with when it would not hand them over (None when it did)."""
     url = f"https://platform.api.bubilet.com.tr/v3/event/city/{CITY_ID}/tag/{tag_id}"
     response = scraper.get(url, headers=HEADERS, timeout=20)
     if response.status_code != 200:
@@ -136,8 +144,8 @@ def fetch_tag(scraper, tag_id, category_name):
             f"[bubilet_fetch] tag {tag_id} ({category_name}): HTTP {response.status_code}, skipping",
             file=sys.stderr,
         )
-        return []
-    return response.json()
+        return [], response.status_code
+    return response.json(), None
 
 
 def main():
@@ -155,9 +163,12 @@ def main():
     # dict's key order above.
     events_by_id = {}
     other_city_dropped = 0
+    refused = []
     tag_items = list(TAG_TO_CATEGORY.items())
     for index, (tag_id, category_name) in enumerate(tag_items):
-        raw_items = fetch_tag(scraper, tag_id, category_name)
+        raw_items, refused_status = fetch_tag(scraper, tag_id, category_name)
+        if refused_status is not None:
+            refused.append({"tag": tag_id, "category": category_name, "status": refused_status})
         print(f"[bubilet_fetch] tag {tag_id} ({category_name}): {len(raw_items)} event(s)", file=sys.stderr)
         for raw in raw_items:
             event_id = raw.get("id")
@@ -181,7 +192,7 @@ def main():
     )
 
     with open(output_path, "w", encoding="utf-8") as f:
-        json.dump(events, f, ensure_ascii=False)
+        json.dump({"events": events, "refused": refused}, f, ensure_ascii=False)
 
 
 if __name__ == "__main__":

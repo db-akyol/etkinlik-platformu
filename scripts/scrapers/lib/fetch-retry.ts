@@ -86,6 +86,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * timeout, reset. The source could not be reached at all, as opposed to
  * answering with something unexpected. run-all.ts tolerates this for a few
  * runs before failing the workflow.
+ *
+ * bubilet.ts throws it too, when the source's bot protection turns the
+ * whole listing away: nothing was read then either, and it can last.
  */
 export class SourceUnreachableError extends Error {
   constructor(message: string, options?: ErrorOptions) {
