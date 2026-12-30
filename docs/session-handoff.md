@@ -89,10 +89,9 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   - `biletix.com` — 24 etkinlik
   - `diyarbakir.bel.tr` (Büyükşehir Belediyesi) — 8 seans (hepsi
     Biletinial'ın da sattığı Şehir Tiyatrosu oyunları)
-  - `bubilet.com.tr` — 26 Aralık'tan beri GitHub'ın sunucularını reddediyor
-    (aşağıda "Bubilet GitHub'ı reddediyor"); son okunduğunda 44 etkinlik
-    (Konser/Tiyatro/Atölye/Spor kategorilerinden; Cloudflare bypass
-    gerektiren tek kaynak, aşağıya bakın)
+  - `bubilet.com.tr` — 59 seans (30 Aralık 2026, dokuz kategoriden; 26-30
+    Aralık arasında GitHub'ın sunucularını reddetti, aşağıda "Bubilet'in
+    reddi"; Cloudflare bypass gerektiren tek kaynak, aşağıya bakın)
   - `tff.org` — Amedspor'un sıradaki maçları (aşağıya bakın)
   - Dicle Üniversitesi — GitHub'dan ulaşılamıyor, yerelden çekiliyor
     (aşağıya bakın)
@@ -280,7 +279,8 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   (`readElsewhere`: Dicle) 30 Aralık'tan beri bu sayımın dışında:
   GitHub'dan ulaşılamaması bir şey kaybettirmiyor, ama haftada bir boşuna
   hata e-postası gönderiyordu.
-- **Bubilet GitHub'ı reddediyor (2026-12-26'dan beri).** Bubilet 26 Aralık
+- **Bubilet'in reddi (2026-12-26 - 2026-12-30, bitti).** Aşağısı o
+  günlerde yazıldığı gibi duruyor; nasıl bittiği sonunda. Bubilet 26 Aralık
   akşamından (22:09 UTC çalıştırması) beri GitHub'ın sunucularından gelen
   her isteğe HTTP 403 veriyor. Reddeden Bubilet'in kendi sunucusu değil,
   önündeki Cloudflare: betik 30 Aralık'tan beri reddin ne dediğini de
@@ -321,11 +321,16 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   elle okunan 58'le aynı liste. Sitenin kendi eşlemesinden geçirilince 52
   seans sitedekiyle aynı gün ve saatte, ikisi yukarıdaki saat farkıyla, beşi
   yeni çıktı; sitede Bubilet bağlantısı taşıyan 14 kaydın 14'ü de listedeydi
-  (ilk başarılı taramada kaldırılacak kayıt yok). Bu not yazılırken
-  değişiklik commit edilmemişti ve veritabanına bir şey yazılmamıştı.
-  GitHub'ın sunucularından da yanıt gelip gelmediği, değişiklik depoya
-  girdikten sonraki ilk taramanın kaydında görülür (kategori başına etkinlik
-  sayısı ya da `refusal:` satırı).
+  (ilk başarılı taramada kaldırılacak kayıt yok). Değişiklik aynı akşam
+  depoya girdi (`e654258`) ve 18:30 UTC'deki tarama GitHub'ın
+  sunucularından da yanıt aldı: 59 seansın 53'ü var olan kayda yazıldı,
+  altısı yeni kayıt oldu. Beşi beklenen yeni etkinliklerdi; altıncısı
+  sitede başka adla duran bir gösterinin ikinci kaydıydı ve o akşam silindi
+  (aşağıda "Dedup ve moderasyon", "tek sanatçı, iki ad"). İki satıcının da
+  sattığı etkinlikler o taramadan beri yine Bubilet'in saatini ve
+  bağlantısını gösteriyor (son yazan kaynak): 31 Aralık "DJ Leila & DJ Rio"
+  22:00, 9 Ocak "İrem Derici" 21:00. Engel yeniden gelirse taramanın
+  kaydındaki `refusal:` satırı ne döndüğünü söyler.
 - **Her kategoriden etkinlik (2026-12-30).** Proje sahibi şehirdeki her tür
   etkinliğin sitede olmasını istedi; kaynaklar buna göre gözden geçirildi.
   Biletinial (şehrin bütün listesi), Biletix (şehir araması) ve belediye
@@ -627,6 +632,23 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
   Diyarında") — bunlar birleştirilmemeli. Detay: `lib/normalize.ts`'teki
   `sameDayCrossSourceMatch`/`istanbulCalendarDate` ve
   `upsert-event.ts`'nin başlığı.
+  **2026-12-30'da aynı gün sorgusuna bir kural daha eklendi ("tek sanatçı,
+  iki ad"):** iki satıcı bir gösteriyi tireden sonra bambaşka adlarla
+  yazabiliyor (Biletix "Baturay Özdemir - Sevgililer Günü Özel", Bubilet
+  "Baturay Özdemir - Maskara": aynı akşam, saat, salon ve fiyat, sitede iki
+  kart). Başlık karşılaştırması bunları birleştiremez.
+  `sameDayCrossSourceMatch` başlıklar tutmadığında artık şuna da bakıyor
+  (`sameActUnderTwoNames`, `lib/normalize.ts`): tireden önceki ad aynı (en
+  az altı harf), başlangıç anı aynı, mekân aynı ve sayfalar iki ayrı
+  satıcının sitesinde. Dördü birden tutmazsa kayıtlar ayrı kalır. Mekân
+  şartı gerekli, çünkü tireden önceki her zaman sanatçı değil ("Yılbaşı
+  Özel - …" aynı gece iki ayrı mekânda iki ayrı etkinlik olabilir). "Aynı
+  mekân" `venue_id` eşitliği değil, sitenin iki yazımı aynı mekân sayfasına
+  koyması (`venueSlug`): bu çiftin iki kaydı iki ayrı mekân satırına
+  bağlıydı. Bunun için aynı gün sorgusu satırların mekân adını, ayrıca
+  gelen etkinliğin mekân adını okuyor; sorgular hâlâ mekâna göre süzmüyor.
+  Var olan çift, tam eşleşme her kaynağı kendi kaydına götürdüğü için
+  kendiliğinden birleşmez: o akşam birleştirme iş akışıyla silindi.
   Bu fallback'ler **yeni** satırları korur — o tarihten önce oluşmuş çift
   kayıtlar için `scripts/scrapers/merge-duplicate-events.ts` var (tek
   seferlik, dry-run varsayılan, `--apply` ile siler, artık aynı
@@ -635,7 +657,11 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
   **production'ı temizlemek için o değişkenleri bilerek production'a
   yönlendirmek gerekiyor**, ayrı bir "prod modu" yok). 2026-09-16'da
   production'da 5 gerçek çift bulundu ve `--apply` ile silindi
-  (134 → 129 etkinlik).
+  (134 → 129 etkinlik). Betik 2026-12-30'dan beri yalnızca henüz
+  başlamamış etkinliklere bakıyor (`stillAhead`): geçmiş bir etkinliği
+  birleştirmek sitede bir şey değiştirmez, yanlış bir birleştirmeyi de
+  sonraki tarama düzeltemez (o günkü listede üç gün önceki bir gösterinin
+  kümesi çıkmıştı).
 - Scraped etkinlikler **doğrudan `approved`** olarak giriyor; onay kuyruğu
   kaldırıldı (kaynakların hepsi resmi bilet satıcısı ya da belediyenin
   kendisi). Ama bir admin elle "reddet" derse, sonraki scrape içeriği
@@ -661,8 +687,9 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
   tespit-atlatma aracı yazmak" olacağı gerekçesiyle bilerek yapılmamıştı
   (parse.bot gibi üçüncü parti servisler de aynı sebeple reddedilmişti).
   2026-09-16'da proje sahibi bu riski bilerek kabul edip devam etmeyi
-  istedi. Uygulama: `scripts/scrapers/bubilet_fetch.py` (Python,
-  `cloudscraper` ile) Cloudflare'i aşıp ham JSON'u çekiyor,
+  istedi. Uygulama: `scripts/scrapers/bubilet_fetch.py` (Python;
+  2026-12-30'a kadar `cloudscraper`, o günden beri `curl_cffi` ile)
+  Cloudflare'i aşıp ham JSON'u çekiyor,
   `scripts/scrapers/bubilet.ts` bunu alt süreç olarak çalıştırıp sonucu
   normal normalize/resolve/upsert boru hattına sokuyor — depodaki **tek**
   Python bağımlılığı bu. Detaylar ve gerekçe: `bubilet_fetch.py`'nin
@@ -706,7 +733,7 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
 npx supabase start   # yerel Supabase (Docker Desktop açık olmalı)
 npm run dev          # http://localhost:3000
 
-npm test             # 543 test, ağ ve DB gerektirmez, ~2 sn
+npm test             # 554 test, ağ ve DB gerektirmez, ~2 sn
 npm run typecheck
 npm run lint
 npm run scrape       # bütün scraper'ları çalıştırır (.env.local'deki DB'ye yazar)
@@ -777,12 +804,12 @@ sürece admin olmazlar.
    çalıştırmada kaynak değerlendirme dışı bırakılırsa `run-all.ts`'te
    `wholeListing: true` yapılabilir (yukarıda "Bubilet'te eksik kalan").
    Başka güne alınan seanslar 25 Aralık'tan beri yakalanıyor.
-8. Bubilet: proje sahibinin 30 Aralık'ta betikte yaptığı değişiklik depoya
-   girdikten sonraki ilk taramanın kaydına bakmak (yukarıda "Bubilet
-   GitHub'ı reddediyor"). Yanıt gelirse beş yeni etkinlik eklenir ve iki
-   satıcının da sattığı etkinlikler yine Bubilet'in saatini ve bağlantısını
-   gösterir (son yazan kaynak); reddedilirse Bubilet kayıtları tazelenmez ve
-   haftada bir hata e-postası gelir. Reddin ne olduğu belli (Cloudflare'ın
-   engel sayfası); 26 Aralık'ta neyin değiştiği değil.
+8. Bubilet 30 Aralık akşamından beri yine okunuyor (yukarıda "Bubilet'in
+   reddi"). Sıradaki taramalarda bakılacak iki şey: GitHub'ın sunucularından
+   yanıt gelmeye devam ediyor mu (kayıtta kategori başına etkinlik sayısı
+   ya da `refusal:` satırı), ve yeni çift kart çıkıyor mu (iki satıcının
+   bir gösteriyi farklı adla yazması; "Dedup ve moderasyon"). Holly
+   Stone'un iki etkinliğinde hangi satıcının saatinin doğru olduğu hâlâ
+   bilinmiyor.
 9. Taramanın saati önemliyse iş akışını dışarıdan tetiklemek: saat başından
    kaydırmak (06:23 ve 18:23 UTC) gecikmeyi azaltmadı.

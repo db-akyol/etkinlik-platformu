@@ -4,7 +4,7 @@
  * Unlike every other parser here, the actual HTTP fetching does NOT happen
  * in this file: bubilet.com.tr sits behind a Cloudflare bot-challenge that
  * blocks plain `fetch()` requests, so a separate Python script
- * (`bubilet_fetch.py`, using `cloudscraper`) does that part as a subprocess.
+ * (`bubilet_fetch.py`, using `curl_cffi`) does that part as a subprocess.
  * This is a deliberate, explicit exception to this project's normal "don't
  * build around a source's bot protection" rule — see that file's header and
  * docs/session-handoff.md for why.
