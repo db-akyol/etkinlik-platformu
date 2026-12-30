@@ -6,14 +6,18 @@ ettirebilsin diye. Projenin orijinal planı için
 [`docs/plan.md`](./plan.md); scraper'ların ayrıntısı için
 [`scripts/scrapers/README.md`](../scripts/scrapers/README.md).
 
-**Son güncelleme:** 2026-12-25 — Aralık ayında eklenenler "Şu an ne
+**Son güncelleme:** 2026-12-30 — Aralık ayında eklenenler "Şu an ne
 çalışıyor" altında: Instagram gönderi üreticisi (karusel + Reels; hafta
 sonu, ücretsiz etkinlikler, maç günü, özel günler), Dicle Üniversitesi'nin
 yerel bilgisayardan çekilmesi, ulaşılamayan kaynak bildirimi, mekân
 sayfalarının arama açıklamaları, arama etiketlerinin `<head>`'e alınması
 (Google canonical'ı hiç görmüyordu, aşağıya bakın), sitenin Instagram
 hesabına bağlanması, tarama saatinin saat başından kaydırılması ve
-kaynağın listeden çıkardığı seansların bulunup silinmesi.
+kaynağın listeden çıkardığı seansların bulunup silinmesi. 30 Aralık'ta
+eklenenler: Bubilet'in GitHub'ı reddetmesinin "ulaşılamadı" sayılması,
+kaynakların birbirinin bilgisini silmemesi (fiyat, mekân, bitiş saati,
+bilet bağlantısı), Biletinial'da salonun etkinliğin kendi sayfasından
+okunması ve önbelleğe bir saatlik yaş sınırı.
 
 ## Tasarım ("Uygulama gibi", 2026-09-27; `main`'de ve canlıda)
 
@@ -79,12 +83,15 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
 - **Admin panel** (`app/admin/`) — manuel etkinlik ekleme/düzenleme,
   onayla/reddet. `middleware.ts` + `admin_users` allowlist'i ile korunuyor.
 - **Altı scraper**, günde 2 kez GitHub Actions cron'u ile (sayılar
-  2026-12-21 çalıştırmasından):
-  - `biletinial.com` — 67 etkinlik
-  - `biletix.com` — 17 etkinlik
-  - `diyarbakir.bel.tr` (Büyükşehir Belediyesi) — 2 etkinlik
-  - `bubilet.com.tr` — 41 etkinlik (Konser/Tiyatro/Atölye/Spor
-    kategorilerinden; Cloudflare bypass gerektiren tek kaynak, aşağıya bakın)
+  2026-12-30 çalıştırmasından; sitede o gün 98 yaklaşan etkinlik vardı):
+  - `biletinial.com` — 73 seans
+  - `biletix.com` — 24 etkinlik
+  - `diyarbakir.bel.tr` (Büyükşehir Belediyesi) — 8 seans (hepsi
+    Biletinial'ın da sattığı Şehir Tiyatrosu oyunları)
+  - `bubilet.com.tr` — 26 Aralık'tan beri GitHub'ın sunucularını reddediyor
+    (aşağıda "Bubilet GitHub'ı reddediyor"); son okunduğunda 44 etkinlik
+    (Konser/Tiyatro/Atölye/Spor kategorilerinden; Cloudflare bypass
+    gerektiren tek kaynak, aşağıya bakın)
   - `tff.org` — Amedspor'un sıradaki maçları (aşağıya bakın)
   - Dicle Üniversitesi — GitHub'dan ulaşılamıyor, yerelden çekiliyor
     (aşağıya bakın)
@@ -97,7 +104,11 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   olasılığı azaltır, saati garanti etmez. Gerçek başlama saatlerine
   `gh run list --workflow scrape.yml --event schedule` ile bakılır. Depoda
   60 gün hiç hareket olmazsa GitHub zamanlanmış işleri kendiliğinden
-  kapatır.
+  kapatır. **Kaydırma gecikmeyi azaltmadı (2026-12-30):** 26–29 Aralık'taki
+  sekiz zamanlanmış çalıştırma 3 saat 46 dakika ile 10 saat 37 dakika
+  arasında geç başladı (kaydırmadan önceki hafta 4,5–7,5 saat). Günde iki
+  tarama yapılıyor ama saati belli değil; belli bir saatte tarama
+  gerekirse iş akışı dışarıdan tetiklenmeli.
 - **PWA katmanı** — manifest, service worker, offline sayfası.
 - **Keşfedilebilirlik (2026-09-23)** — `app/sitemap.ts` (ana sayfa + tüm
   `approved` etkinlikler, `force-dynamic` çünkü scraper Next'i bypass ediyor),
@@ -177,12 +188,10 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   zamanı gelenleri **siliyor** (proje sahibinin kararı, 2026-12-25).
   O gün raporlanan dokuz kayıt (Biletinial'dan sekiz seans ve Biletix'in
   iptal ettiği gösteri) kaynakların kendi sayfalarından doğrulandıktan sonra
-  `remove` girdisiyle silindi. Beklemeli (kendiliğinden) silme henüz bir
-  zamanlanmış çalıştırmada görülmedi; ilk görüldüğünde çalıştırmanın
-  sayfasından kontrol edilmeli. İlk adaylar 25 Aralık gecesi (21:03 UTC)
-  işaretlenen üç Bubilet kaydı: "Jurnal" 19 Şubat, "Karlar Ülkesi Gizemli
-  Orman" ve "Fehim Paşa Konağı" 21 Şubat. En az 6 saat sonraki ilk
-  çalıştırmada silinmeleri beklenir.
+  `remove` girdisiyle silindi. Beklemeli (kendiliğinden) silme ilk kez
+  26 Aralık'taki zamanlanmış çalıştırmada (13:29 UTC) görüldü: 25 Aralık
+  gecesi işaretlenen üç Bubilet kaydı ("Jurnal" 19 Şubat, "Karlar Ülkesi
+  Gizemli Orman" ve "Fehim Paşa Konağı" 21 Şubat) silindi.
   - **Ne zaman silinir:** bir kayıt, aralarında en az 6 saat olan art arda
     iki çalıştırmada da eksikse (`planRemoval`). Tek seferlik eksik yanıt
     ya da dakikalar arayla elle başlatılan iki çalıştırma kayıt sildirmez.
@@ -213,11 +222,12 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
     yazılmayan seansı eksik sayılır (başka güne alınan yakalanır); sayfası
     hiç listelenmeyen etkinlik sayılmaz. Bu iki ayrım `run-all.ts`'te
     `everySession` ve `wholeListing` ile yazılı.
-  - **Bubilet'te eksik kalan:** `bubilet_fetch.py` çekemediği kategoriyi
-    hata vermeden atlıyor, yani eksiksiz görünen bir çalıştırma listenin
-    bir kısmını kaçırmış olabilir. Bu yüzden Bubilet'in listesinden
-    tamamen çıkan (iptal edilen) etkinlik yakalanmıyor; yakalanması için
-    betiğin atladığı kategoriyi bildirmesi gerekir. Önceden her etkinliğin
+  - **Bubilet'te eksik kalan:** `bubilet_fetch.py` reddedilen kategoriyi
+    atlayıp kalanını saklıyor (30 Aralık'tan beri hangi kategorilerin
+    reddedildiğini de yazıyor ve çalıştırma uyarı taşıyor), yani hatasız
+    biten bir çalıştırma listenin bir kısmını görmemiş olabilir. Bu yüzden
+    Bubilet'in listesinden tamamen çıkan (iptal edilen) etkinlik
+    yakalanmıyor (`wholeListing: false`). Önceden her etkinliğin
     yalnızca ilk tarihi (`dates[0]`) saklanıyordu; 25 Aralık'ta üç kaydın
     başka güne alındığı Bubilet'in kendi sayfalarından doğrulandı ("Jurnal"
     19 Şubat → 10 Ocak; "Karlar Ülkesi Gizemli Orman" ve "Fehim Paşa
@@ -241,9 +251,67 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
     source") bakmak gerekir.
 - **Ulaşılamayan kaynak bildirimi (2026-12).** Bir kaynağa ağ düzeyinde
   ulaşılamazsa çalıştırma başarısız sayılmıyor; art arda kaç kez olduğu
-  sayılıyor ve kalıcı bir kesinti bir kez, sonra haftada bir bildiriliyor
-  (`scrape.yml`'deki sayaç adımı). Sayfa yapısı değişip sıfır etkinlik
-  dönmesi ise hâlâ hata.
+  sayılıyor ve kalıcı bir kesinti bir kez, sonra haftada bir bildiriliyor:
+  art arda dördüncü çalıştırma kırmızı biter, sonra her 14 çalıştırmada bir
+  (`trackUnreachable`, `run-all.ts`; sayım `.scrape-state.json` ile
+  çalıştırmadan çalıştırmaya taşınır). Sayfa yapısı değişip sıfır etkinlik
+  dönmesi ise hâlâ hata. Başka bir makinenin de okuduğu kaynak
+  (`readElsewhere`: Dicle) 30 Aralık'tan beri bu sayımın dışında:
+  GitHub'dan ulaşılamaması bir şey kaybettirmiyor, ama haftada bir boşuna
+  hata e-postası gönderiyordu.
+- **Bubilet GitHub'ı reddediyor (2026-12-26'dan beri).** Bubilet 26 Aralık
+  akşamından (22:09 UTC çalıştırması) beri GitHub'ın sunucularından gelen
+  her isteğe HTTP 403 veriyor. Betik reddedilen kategoriyi boş sayıyordu;
+  tarama bunu "sayfa yapısı değişmiş" diye okuyup 29 Aralık'a kadar her
+  seferinde kırmızı bitti. 30 Aralık'tan beri bütün kategoriler
+  reddedilirse kaynak "ulaşılamadı" sayılıyor (`refusalOf`, `bubilet.ts`):
+  yukarıdaki sayım geçerli, yani bu sürdükçe önce bir kez (30 Aralık'ta
+  sayı 3'tü, sıradaki çalıştırmada), sonra haftada bir hata e-postası
+  gelir. Bir kısmı reddedilirse kalanı saklanır ve çalıştırma uyarı taşır.
+  Bubilet'ten gelen yaklaşan kayıtlar (30 Aralık'ta 98'in 14'ü, bağlantısı
+  Bubilet olanlar) 26 Aralık 13:29 UTC'den beri tazelenmiyor: saati ya da
+  fiyatı değişirse sitede eski hâli kalır, iptal edilirse silinmez (kaynak
+  değerlendirilemiyor). Engel başka bir yoldan aşılmaya çalışılmadı; ne
+  yapılacağı (beklemek, Bubilet'ten izin ya da veri akışı istemek, başka
+  bir yerden çekmek) proje sahibinin kararı.
+- **Kaynaklar birbirinin bilgisini silmiyor (2026-12-30).** Bir etkinliği
+  listeleyen her kaynak aynı satırı yazar; `run-all.ts`'teki sırayla son
+  yazan kazanır. Güncelleme eskiden boş alanları da yazıyordu: belediye
+  oyunlarını fiyatsız, mekânsız ve bitiş saatsiz listeliyor ve bilet
+  satıcısından sonra çalışıyor, her taramanın sonunda "Tartuffe" fiyatsız
+  kalıyor, mekânı "Diyarbakır" görünüyordu. Güncelleme artık yalnızca kaynağın
+  söylediğini yazar (`upsert-event.ts`); tek istisna bitiş saati: satır
+  başka bir saatte bulunduysa eski bitiş boşaltılır.
+  **Bağlantı** için ayrı kural var, çünkü satırın bağlantısı etkinlik
+  sayfasındaki "Bilet ve ayrıntılar" düğmesidir. Belediyenin etkinlik
+  sayfasında bilet bağlantısı yok, ama son yazan o olduğu için
+  Biletinial'ın sattığı sekiz Şehir Tiyatrosu seansının düğmesi oraya
+  gidiyordu. Bilet satmayan kaynak (`DETAILS_ONLY_HOSTS`: belediye,
+  üniversite), satırı kendi saatinde bulduysa ve satırın bağlantısını aynı
+  çalıştırmada daha önce başka bir kaynak listelediyse o bağlantıyı
+  bırakır. Bunun için belediye `run-all.ts`'te satıcılardan sonra
+  çalışmalı. Satıcı etkinliği listeden çıkardıysa ya da o çalıştırmada
+  okunamadıysa bağlantı belediyeninkine döner. İki kaynak saatte
+  anlaşamıyorsa (satır başka bir saatte bulunduysa) eskisi gibi belediyenin
+  saati ve bağlantısı yazılır: bağlantı ile saat birbirinden ayrılmaz.
+  Bağlantı eskiden bir işe daha yarıyordu: aynı günün ikinci seansını başka
+  kaynağın farklı saatinden ayırmaya. Bağlantıyı bırakan kaynak o izi de
+  bırakmadığı için, her sayfanın o çalıştırmada yazdığı satırlar ayrıca
+  tutuluyor (`wroteThisRun`). Bilinen sınır: satıcı bir seansın saatini
+  değiştirir, belediyenin sayfası eski saatte kalırsa iki satır görünür;
+  belediye de güncelleyince eski satır "listeden çıkan seans" olarak
+  kendiliğinden silinir.
+- **Biletinial'da salon etkinliğin kendi sayfasından (2026-12-30).**
+  Biletinial'ın liste servisindeki mekân alanı salonu değil, satıcının
+  etkinliği hangi kurumun altına koyduğunu söylüyor: turne oyunu Şehir
+  Tiyatrosu adıyla, bir konser koronun adıyla geliyordu. Her seansın
+  salonu artık etkinlik sayfasındaki yapısal veriden okunuyor
+  (`sessionVenue`, `biletinial.ts`); liste adı yedek. Sayfadaki
+  koordinatlar kullanılmıyor (0,0 ya da iki ayrı ilçedeki salon için aynı
+  nokta geliyor); sitede hiçbir mekânın koordinatı ya da adresi yok. Yeni
+  gelen salon adları `KNOWN_VENUES`'a eklendi: Şehir Tiyatrosu'nun sahnesi
+  ile Devlet Tiyatrosu'nun Kayapınar ve Oda sahnelerinin ayrı sayfaları
+  var.
 - **Instagram gönderileri (2026-12).** `scripts/social/` hesabın
   (@diyarbakiretkinlik2112) gönderilerini çiziyor: 1080x1350 karusel,
   1080x1920 Reels (`reel.mp4` + kapak) ve açıklama metni. Dört tür var:
@@ -257,7 +325,9 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   çizilmez, tarih ya da başlık hatalıysa iş akışı ne yazılması gerektiğini
   söyleyerek durur. Kapakta sorunun son sözcükleri ("ne var?") satır
   sonunda bölünmez. İlk `occasion` gönderisi (yılbaşı haftası, 31 Aralık –
-  3 Ocak) 25 Aralık'ta paylaşıldı.
+  3 Ocak) 25 Aralık'ta, ikincisi ("Yeni yılda Diyarbakır'da ne var?",
+  1–10 Ocak, 9 sayfa) 30 Aralık'ta paylaşıldı. Bir satır, oyunun o günkü
+  bütün saatlerini verir ("15:00 · 20:00").
   "Draw social post" iş akışı (`social-post.yml`, elle, `kind` girdisiyle;
   `occasion` için `from`, `to`, `headline`, `hashtags`)
   canlı veriden çizip sonucu artifact olarak bırakır; **hiçbir şey otomatik
@@ -265,7 +335,10 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   çiziliyor, Reels kare kare ffmpeg'e veriliyor (`draw.ts`). Maçlarda afiş
   yerine kulüp arması kullanılıyor. Açıklamanın altında hesabı elle
   doğrulanmış mekânlar ve maç varsa kulüp etiketleniyor (`VENUE_ACCOUNTS`,
-  `weekend-post.ts`); hesabı kesin olmayan mekân etiketlenmiyor.
+  `weekend-post.ts`); hesabı kesin olmayan mekân etiketlenmiyor. Bir
+  tiyatronun hesabı yalnızca kendi sahnesindeki etkinlikle gelir: Cahit
+  Sıtkı Tarancı Kültür Merkezi'nin öbür salonundaki turne oyunları artık
+  Devlet Tiyatrosu'nu etiketlemiyor (2026-12-30).
   Afişler çizimden önce bir kez indirilip sayfalara gömülüyor
   (`posters.ts`, 2026-12-24): eskiden her sayfa afişini kendisi çekiyordu ve
   yanıt vermeyen tek bir sunucu bütün gönderiyi zaman aşımına düşürüyordu
@@ -395,6 +468,16 @@ tasarım" yukarıda).
   (`unstable_cache`, etiket `public-data`). Scraper Next.js'ten geçmediği
   için yeni veri en geç 5 dakikada görünür; admin işlemleri etiketi hemen
   temizler (`revalidateTag`). Kişiye özel bir okumayı bu dosyaya koymayın.
+  **Yaş sınırı (2026-12-30):** Next'in veri önbelleği elindeki kopyayı ne
+  kadar eski olursa olsun verip arkada yeniler; günlerdir açılmamış bir
+  sayfa ilk ziyaretçiye (çoğu zaman bir arama motoruna) günler önceki
+  veriyi gösteriyordu (dört gün önce silinmiş etkinlikler ilk istekte tam
+  sayfa olarak açıldı). Taramanın değiştirdiği okumalar (etkinlikler,
+  maçlar, mekânlar) artık en çok bir saatlik kopyadan verilir
+  (`PUBLIC_DATA_MAX_AGE_SECONDS`, `lib/bounded-read.ts`); kopya daha
+  eskiyse veritabanı doğrudan okunur, o da yanıt vermezse eski kopya
+  verilir. Bunu yerelde değil canlıda doğrulayın: `.env.local` yerel
+  veritabanını gösteriyor.
 
 ## Tekrar tekrar ısıran iki konu
 
@@ -476,11 +559,12 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
 
 ## Bilinen durumlar
 
-- **Belediye scraper'ı şu an 0 etkinlik getiriyor — bu normal.** 2026-09-15'te
-  doğrulandı: sayfada 20 etkinlik var ama hepsi Mart–Haziran tarihli, yani
-  geçmiş. Log artık bunu açıkça yazıyor ("the municipality has nothing
-  upcoming published right now"). Sıfır ham etkinlik görülürse log farklı bir
-  mesaj verir — o zaman sayfa yapısı değişmiş demektir.
+- **Belediye scraper'ı dönem dönem 0 etkinlik getirir — bu normal**
+  (30 Aralık'ta 8 seans vardı). 2026-09-15'te doğrulandı: sayfada 20
+  etkinlik vardı ama hepsi Mart–Haziran tarihli, yani geçmişti. Log bunu
+  açıkça yazıyor ("the municipality has nothing upcoming published right
+  now"). Sıfır ham etkinlik görülürse log farklı bir mesaj verir — o zaman
+  sayfa yapısı değişmiş demektir.
 - **biletinial'de ~14/85 etkinlikte fiyat ve bitiş saati yok.** Kaynak
   kaynaklı: biletinial'in JSON-LD'si sadece en yakın ~10 seansı listeliyor,
   uzak tarihli bir etkinlik henüz orada değil. Tarih yaklaştıkça kendiliğinden
@@ -518,6 +602,11 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
   editörü ile, diğer migration'larda olduğu gibi) — yoksa görsel yükleme
   adımı başarısız olur. Detay:
   `docs/design/instagram-assisted-entry.md`.
+- **Aynı bina, iki mekân sayfası.** Belediye kendi kültür ve kongre
+  merkezine "Çand Amed", bilet satıcıları "Sezai Karakoç" diyor; iki ad iki
+  ayrı mekân sayfası oluşturuyor (30 Aralık'ta 2 ve 41 etkinlik).
+  `KNOWN_VENUES` ile tek sayfada toplanabilir, ama hangi adın görüneceği
+  bir adlandırma kararı: proje sahibine bırakıldı.
 - **Web push bildirimleri yok** (plan.md Faz 1'de var, ertelendi).
 - `.env.local` yerel Supabase'i (`127.0.0.1:54321`) gösteriyor. Scraper'ları
   elle çalıştırırsanız **yerel** DB'ye yazarlar. Dikkat: env değişkenlerini
@@ -532,7 +621,7 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
 npx supabase start   # yerel Supabase (Docker Desktop açık olmalı)
 npm run dev          # http://localhost:3000
 
-npm test             # 463 test, ağ ve DB gerektirmez, ~2 sn
+npm test             # 509 test, ağ ve DB gerektirmez, ~2 sn
 npm run typecheck
 npm run lint
 npm run scrape       # bütün scraper'ları çalıştırır (.env.local'deki DB'ye yazar)
@@ -598,11 +687,13 @@ sürece admin olmazlar.
    siteleri). Kod tarafında başlık/açıklama işi büyük ölçüde bitti.
 6. Instagram'da otomatik paylaşım (Business hesap + Facebook sayfası + API
    anahtarı gerekir); şimdilik gönderiler elle paylaşılıyor.
-7. Bubilet'in listesinden tamamen çıkan etkinlikleri de yakalamak:
-   `bubilet_fetch.py` atladığı kategoriyi bildirmeli (ya da çalıştırmayı
-   durdurmalı); o zaman `run-all.ts`'te `wholeListing: true` yapılabilir
-   (yukarıda "Bubilet'te eksik kalan"). Başka güne alınan seanslar
-   25 Aralık'tan beri yakalanıyor.
-8. Yeni tarama saatinin (06:23 ve 18:23 UTC, 25 Aralık akşamı devreye
-   girdi) gecikmeyi azaltıp azaltmadığına bakmak; gecikme sürerse iş akışını
-   dışarıdan tetiklemek gerekir.
+7. Bubilet'in listesinden tamamen çıkan etkinlikleri de yakalamak: betik
+   reddedilen kategorileri artık bildiriyor; bir kategorisi reddedilen
+   çalıştırmada kaynak değerlendirme dışı bırakılırsa `run-all.ts`'te
+   `wholeListing: true` yapılabilir (yukarıda "Bubilet'te eksik kalan").
+   Başka güne alınan seanslar 25 Aralık'tan beri yakalanıyor.
+8. Bubilet reddetmeyi sürdürürse ne yapılacağına karar vermek (yukarıda
+   "Bubilet GitHub'ı reddediyor"); o zamana kadar Bubilet kayıtları
+   tazelenmiyor ve haftada bir hata e-postası geliyor.
+9. Taramanın saati önemliyse iş akışını dışarıdan tetiklemek: saat başından
+   kaydırmak (06:23 ve 18:23 UTC) gecikmeyi azaltmadı.
