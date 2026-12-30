@@ -44,6 +44,8 @@ export interface DuplicateCandidateEvent {
   start_at: string;
   created_at: string;
   source_url: string | null;
+  /** Asked for by one rule only: one act's show under two names (normalize.ts). */
+  venue_id: string | null;
 }
 
 /** Groups events sharing an Istanbul calendar day into clusters of mutually
@@ -102,7 +104,7 @@ async function main() {
 
   const { data, error } = await supabase
     .from("events")
-    .select("id, title, start_at, created_at, source_url")
+    .select("id, title, start_at, created_at, source_url, venue_id")
     .order("start_at", { ascending: true });
 
   if (error) {

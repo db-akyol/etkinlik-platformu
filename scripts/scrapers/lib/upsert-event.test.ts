@@ -43,8 +43,9 @@ interface RecordedCall {
  *   - `.select("id, title, source_url").eq("start_at", ...)` awaited directly
  *     (no `.maybeSingle()`) — the same-start_at fuzzy fallback, which wants
  *     every row at that timestamp.
- *   - `.select("id, title, start_at, source_url").gte(...).lte(...)` awaited
- *     directly — the same-calendar-day, cross-source fallback.
+ *   - `.select(...).gte(...).lte(...)` awaited directly — the
+ *     same-calendar-day, cross-source fallback, told from the one above by
+ *     its range filters.
  *
  * Real `@supabase/supabase-js` builders are themselves thenable, so awaiting
  * one without `.maybeSingle()` resolves to `{ data: [...], error }` —
@@ -55,7 +56,13 @@ function fakeSupabase(opts: {
   selectError?: unknown;
   sameTimeRows?: { id: string; title: string; source_url?: string | null }[];
   sameTimeError?: unknown;
-  sameDayRows?: { id: string; title: string; start_at: string; source_url: string | null }[];
+  sameDayRows?: {
+    id: string;
+    title: string;
+    start_at: string;
+    source_url: string | null;
+    venue_id?: string | null;
+  }[];
   sameDayError?: unknown;
   insertError?: unknown;
   /** The id the database gives a new row. */
@@ -67,20 +74,22 @@ function fakeSupabase(opts: {
   const from = (table: string) => ({
     select(columns: string) {
       const filters: Record<string, unknown> = {};
-      // upsert-event.ts's day-range fallback is the only caller that selects
-      // "id, title, start_at, source_url" and filters with .gte()/.lte() —
-      // every other select-many call is the same-start_at fallback.
-      const isDayRange = columns === "id, title, start_at, source_url";
+      // upsert-event.ts's day-range fallback is the only caller that filters
+      // with .gte()/.lte() — every other select-many call is the
+      // same-start_at fallback.
+      let isDayRange = false;
       const builder = {
         eq(column: string, value: unknown) {
           filters[column] = value;
           return builder;
         },
         gte(column: string, value: unknown) {
+          isDayRange = true;
           filters[column] = { ...(filters[column] as object), gte: value };
           return builder;
         },
         lte(column: string, value: unknown) {
+          isDayRange = true;
           filters[column] = { ...(filters[column] as object), lte: value };
           return builder;
         },
@@ -337,6 +346,52 @@ describe("upsertScrapedEvent — cross-source fallback (same day, different cloc
 
     assert.equal(result.action, "error");
     assert.equal(calls.filter((c) => c.op === "insert").length, 0);
+  });
+});
+
+describe("upsertScrapedEvent — one act's show under two names", () => {
+  // Live on 2026-12-30: biletix.com's "Baturay Özdemir - Sevgililer Günü
+  // Özel" and bubilet.com.tr's "Baturay Özdemir - Maskara", the same
+  // evening, hour and hall, stood on the site as two cards.
+  const OTHER_SELLERS_ROW = {
+    id: "biletix-row",
+    title: "Baturay Özdemir - Sevgililer Günü Özel",
+    start_at: "2027-02-14T18:00:00+00:00",
+    source_url: "https://www.biletix.com/etkinlik/5KF01/DIYARBAKIR/tr",
+  };
+  const LISTING: UpsertScrapedEventInput = {
+    ...INPUT,
+    title: "Baturay Özdemir - Maskara",
+    start_at: "2027-02-14T18:00:00.000Z",
+    venue_id: "sezai-karakoc",
+    source_url: "https://www.bubilet.com.tr/diyarbakir/etkinlik/baturay-ozdemir-maskara",
+  };
+
+  test("writes the other seller's row when hour and venue are the same", async () => {
+    const { client, calls } = fakeSupabase({
+      existing: null,
+      sameTimeRows: [OTHER_SELLERS_ROW],
+      sameDayRows: [{ ...OTHER_SELLERS_ROW, venue_id: "sezai-karakoc" }],
+    });
+    const result = await upsertScrapedEvent(client, LISTING);
+
+    assert.deepEqual(result, { action: "updated", id: "biletix-row" });
+    assert.equal(calls.some((c) => c.op === "insert"), false);
+    // The start is the same instant, so the stored end time is left alone.
+    const update = calls.find((c) => c.op === "update")!;
+    assert.equal(update.payload?.title, undefined);
+  });
+
+  test("stays a row of its own when the other one is in another venue", async () => {
+    const { client, calls } = fakeSupabase({
+      existing: null,
+      sameTimeRows: [OTHER_SELLERS_ROW],
+      sameDayRows: [{ ...OTHER_SELLERS_ROW, venue_id: "mordem" }],
+    });
+    const result = await upsertScrapedEvent(client, LISTING);
+
+    assert.equal(result.action, "inserted");
+    assert.equal(calls.some((c) => c.op === "update"), false);
   });
 });
 

@@ -84,6 +84,15 @@
  * page can legitimately list two real same-day sessions, e.g. a matinee and
  * an evening show, which must NOT collapse into one row).
  *
+ * --- The same fallback: one act's show under two names ---------------------
+ *
+ * Two sellers can also call one evening by names that share nothing after
+ * the act's own ("Baturay Özdemir - Sevgililer Günü Özel" on biletix.com,
+ * "Baturay Özdemir - Maskara" on bubilet.com.tr: two cards on 2026-12-30).
+ * No comparison of titles joins those. The rows of the day are therefore
+ * also held against the listing's instant, venue and seller — see
+ * `sameActUnderTwoNames` in normalize.ts for what has to agree.
+ *
  * --- A page that sells no tickets ------------------------------------------
  *
  * Every source that lists an event writes the same row, and the last one to
@@ -169,12 +178,18 @@ function isOn(url: string | null, hosts: readonly string[]): boolean {
  * `sourceUrl` is the link the row is stored with. `startAt` is given for a
  * row found under another start than the one asked for (the same-day
  * fallback): that row's own.
+ *
+ * `venueId` is the venue of the event being looked for. No query filters on
+ * it (two sources' names for one hall may have become two venue rows); it is
+ * only what lets the same-day fallback take one act's show under two names
+ * for one event, see `sameActUnderTwoNames` in normalize.ts.
  */
 async function findExistingEvent(
   supabase: SupabaseAdminClient,
   title: string,
   startAt: string,
   sourceUrl: string | null,
+  venueId: string | null,
 ): Promise<{ id: string; sourceUrl: string | null; startAt?: string } | null | { error: unknown }> {
   const { data: exact, error: exactError } = await supabase
     .from("events")
@@ -202,7 +217,7 @@ async function findExistingEvent(
   const { start, end } = istanbulCalendarDayRangeUtc(day);
   const { data: sameDay, error: sameDayError } = await supabase
     .from("events")
-    .select("id, title, start_at, source_url")
+    .select("id, title, start_at, source_url, venue_id")
     .gte("start_at", start)
     .lte("start_at", end);
 
@@ -214,11 +229,12 @@ async function findExistingEvent(
       // sessions that day, whatever link it carries.
       !(sourceUrl !== null && wroteThisRun.has(pageAndRow(sourceUrl, row.id as string))) &&
       sameDayCrossSourceMatch(
-        { title, start_at: startAt, source_url: sourceUrl },
+        { title, start_at: startAt, source_url: sourceUrl, venue_id: venueId },
         {
           title: row.title as string,
           start_at: row.start_at as string,
           source_url: row.source_url as string | null,
+          venue_id: (row.venue_id as string | null) ?? null,
         },
       ),
   );
@@ -247,7 +263,13 @@ export async function upsertScrapedEvent(
   // Manual select-then-insert-or-update on the same (title, start_at) key
   // events_dedup_idx dedupes on — see the file header for why this doesn't
   // use a DB-level `.upsert()` despite a matching plain index now existing.
-  const existing = await findExistingEvent(supabase, payload.title, payload.start_at, payload.source_url);
+  const existing = await findExistingEvent(
+    supabase,
+    payload.title,
+    payload.start_at,
+    payload.source_url,
+    payload.venue_id,
+  );
 
   if (existing && "error" in existing) {
     return { action: "error", error: existing.error };

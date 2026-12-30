@@ -272,6 +272,56 @@ describe("sameDayCrossSourceMatch", () => {
   });
 });
 
+describe("sameDayCrossSourceMatch — one act's show under two names", () => {
+  // Live on 2026-12-30: the same evening, hour, hall and price, and two
+  // cards, because the two sellers call the show differently after the dash.
+  const biletix = {
+    title: "Baturay Özdemir - Sevgililer Günü Özel",
+    start_at: "2027-02-14T18:00:00+00:00",
+    source_url: "https://www.biletix.com/etkinlik/5KF01/DIYARBAKIR/tr",
+    venue_id: "sezai-karakoc",
+  };
+  const bubilet = {
+    title: "Baturay Özdemir - Maskara",
+    start_at: "2027-02-14T18:00:00.000Z",
+    source_url: "https://www.bubilet.com.tr/diyarbakir/etkinlik/baturay-ozdemir-maskara",
+    venue_id: "sezai-karakoc",
+  };
+
+  test("matches the same act at the same instant and venue on two sellers' sites", () => {
+    assert.equal(sameDayCrossSourceMatch(biletix, bubilet), true);
+    assert.equal(sameDayCrossSourceMatch(bubilet, biletix), true);
+  });
+
+  test("does not match at another hour", () => {
+    assert.equal(sameDayCrossSourceMatch(biletix, { ...bubilet, start_at: "2027-02-14T16:00:00.000Z" }), false);
+  });
+
+  test("does not match in another venue, or when a venue is not known", () => {
+    assert.equal(sameDayCrossSourceMatch(biletix, { ...bubilet, venue_id: "mordem" }), false);
+    assert.equal(sameDayCrossSourceMatch(biletix, { ...bubilet, venue_id: null }), false);
+    assert.equal(sameDayCrossSourceMatch({ ...biletix, venue_id: null }, { ...bubilet, venue_id: null }), false);
+  });
+
+  test("does not match two pages of one seller", () => {
+    const secondPage = { ...bubilet, source_url: "https://biletix.com/etkinlik/5KF02/DIYARBAKIR/tr" };
+    assert.equal(sameDayCrossSourceMatch(biletix, secondPage), false);
+    assert.equal(sameDayCrossSourceMatch(biletix, { ...bubilet, source_url: null }), false);
+  });
+
+  test("does not match two acts, whatever follows the dash", () => {
+    assert.equal(sameDayCrossSourceMatch(biletix, { ...bubilet, title: "Cüneyt Nergiz - Sevgililer Günü Özel" }), false);
+  });
+
+  test("does not go by a title without a dash, or by a few letters before one", () => {
+    assert.equal(sameDayCrossSourceMatch(biletix, { ...bubilet, title: "Baturay Özdemir Maskara" }), false);
+    assert.equal(
+      sameDayCrossSourceMatch({ ...biletix, title: "DJ - Leila" }, { ...bubilet, title: "DJ - Rio" }),
+      false,
+    );
+  });
+});
+
 describe("formatPriceTL", () => {
   test("formats a whole number with Turkish thousands separators", () => {
     assert.equal(formatPriceTL(896), "896 TL");

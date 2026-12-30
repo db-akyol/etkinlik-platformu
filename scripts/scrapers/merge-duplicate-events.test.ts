@@ -9,6 +9,7 @@ function event(overrides: Partial<DuplicateCandidateEvent> & { id: string }): Du
     start_at: "2026-09-18T17:00:00.000Z",
     created_at: "2026-01-01T00:00:00.000Z",
     source_url: null,
+    venue_id: null,
     ...overrides,
   };
 }

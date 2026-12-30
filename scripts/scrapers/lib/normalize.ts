@@ -202,11 +202,72 @@ export function istanbulCalendarDayRangeUtc(day: string): { start: string; end: 
  * time) / "Dedublüman Konseri" (bubilet, showtime) 60 minutes apart, "Büyük
  * Afrika Sirki" (biletinial vs. biletix) 120 minutes apart, etc. — all
  * cross-source, none same-source.
+ *
+ * Two titles that do not match are still one event when they are one act's
+ * show under two names: see `sameActUnderTwoNames`.
  */
-export function sameDayCrossSourceMatch(
-  a: { title: string; start_at: string; source_url: string | null },
-  b: { title: string; start_at: string; source_url: string | null },
-): boolean {
-  if (!titlesMatchForDedup(a.title, b.title)) return false;
-  return a.start_at === b.start_at || a.source_url !== b.source_url;
+export function sameDayCrossSourceMatch(a: DedupListing, b: DedupListing): boolean {
+  if (titlesMatchForDedup(a.title, b.title)) {
+    return a.start_at === b.start_at || a.source_url !== b.source_url;
+  }
+  return sameActUnderTwoNames(a, b);
+}
+
+/** What the rules above and below look at in a listing or in a stored row. */
+export interface DedupListing {
+  title: string;
+  start_at: string;
+  source_url: string | null;
+  /** The venue's row, where the caller knows it; only `sameActUnderTwoNames` asks. */
+  venue_id?: string | null;
+}
+
+/** Shortest act the rule below goes by: "DJ" before a dash names nobody. */
+const ACT_MIN_LENGTH = 6;
+
+/**
+ * Whose show a title of the form "<act> - <what it is called>" announces, as
+ * a comparison key; null for a title without that dash, or with too little
+ * before it.
+ */
+function actOf(title: string): string | null {
+  const parts = title.split(/\s[-–—]\s/);
+  if (parts.length < 2) return null;
+  const act = normalizeTitleForDedup(parts[0]);
+  return act.length >= ACT_MIN_LENGTH ? act : null;
+}
+
+/** The site a page is on, without "www."; null without a link that reads as one. */
+function siteOf(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether two listings are one act's show that two sellers call by different
+ * names. Seen live on 2026-12-30: biletix.com's "Baturay Özdemir - Sevgililer
+ * Günü Özel" and bubilet.com.tr's "Baturay Özdemir - Maskara", the same
+ * evening, hour, hall and price, stood as two cards. Neither title is the
+ * beginning or the end of the other, and what follows the dash cannot be
+ * compared at all, so `titlesMatchForDedup` has nothing to go on.
+ *
+ * What the two do share is taken instead, and all of it is required: the
+ * same act before the dash, the same instant, the same venue, and two
+ * different sellers' sites. An act is not on two stages at once. With any of
+ * it different or not known (another hour, a venue that was not resolved,
+ * two pages of one seller, which may be two things it sells for one evening)
+ * the listings stay apart.
+ */
+function sameActUnderTwoNames(a: DedupListing, b: DedupListing): boolean {
+  if (Date.parse(a.start_at) !== Date.parse(b.start_at)) return false;
+  if (!a.venue_id || a.venue_id !== b.venue_id) return false;
+  const siteA = siteOf(a.source_url);
+  const siteB = siteOf(b.source_url);
+  if (siteA === null || siteB === null || siteA === siteB) return false;
+  const act = actOf(a.title);
+  return act !== null && act === actOf(b.title);
 }
