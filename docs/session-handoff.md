@@ -17,7 +17,8 @@ kaynağın listeden çıkardığı seansların bulunup silinmesi. 30 Aralık'ta
 eklenenler: Bubilet'in GitHub'ı reddetmesinin "ulaşılamadı" sayılması,
 kaynakların birbirinin bilgisini silmemesi (fiyat, mekân, bitiş saati,
 bilet bağlantısı), Biletinial'da salonun etkinliğin kendi sayfasından
-okunması ve önbelleğe bir saatlik yaş sınırı.
+okunması, önbelleğe bir saatlik yaş sınırı ve Instagram'dan eklemede
+isteğe günün tarihinin konması.
 
 ## Tasarım ("Uygulama gibi", 2026-09-27; `main`'de ve canlıda)
 
@@ -106,7 +107,7 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   60 gün hiç hareket olmazsa GitHub zamanlanmış işleri kendiliğinden
   kapatır. **Kaydırma gecikmeyi azaltmadı (2026-12-30):** 26–29 Aralık'taki
   sekiz zamanlanmış çalıştırma 3 saat 46 dakika ile 10 saat 37 dakika
-  arasında geç başladı (kaydırmadan önceki hafta 4,5–7,5 saat). Günde iki
+  arasında geç başladı (kaydırmadan önceki hafta 4,5–7,4 saat). Günde iki
   tarama yapılıyor ama saati belli değil; belli bir saatte tarama
   gerekirse iş akışı dışarıdan tetiklenmeli.
 - **PWA katmanı** — manifest, service worker, offline sayfası.
@@ -271,9 +272,16 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   Bubilet'ten gelen yaklaşan kayıtlar (30 Aralık'ta 98'in 14'ü, bağlantısı
   Bubilet olanlar) 26 Aralık 13:29 UTC'den beri tazelenmiyor: saati ya da
   fiyatı değişirse sitede eski hâli kalır, iptal edilirse silinmez (kaynak
-  değerlendirilemiyor). Engel başka bir yoldan aşılmaya çalışılmadı; ne
-  yapılacağı (beklemek, Bubilet'ten izin ya da veri akışı istemek, başka
-  bir yerden çekmek) proje sahibinin kararı.
+  değerlendirilemiyor). İki satıcının da sattığı etkinlikte ise öbür
+  satıcının saati ve bağlantısı görünür: 30 Aralık'ta Holly Stone'un iki
+  etkinliğinde Biletix ile Bubilet bir saat farklı yazıyordu (31 Aralık "DJ
+  Leila & DJ Rio": 21:00 ve 22:00; 9 Ocak "İrem Derici": 22:00 ve 21:00),
+  site Biletix'inkini gösteriyordu; mekânın kendi duyurusunda saat yok.
+  Aynı gün Bubilet'in tarayıcıda açılan şehir sayfasındaki ilk 24
+  etkinlikten ikisi sitede yoktu (8 Mayıs "Wegh", 9 Nisan "Bayhan"),
+  kalanı aynı gün ve saatle vardı. Engel başka bir yoldan aşılmaya
+  çalışılmadı; ne yapılacağı (beklemek, Bubilet'ten izin ya da veri akışı
+  istemek, başka bir yerden çekmek) proje sahibinin kararı.
 - **Kaynaklar birbirinin bilgisini silmiyor (2026-12-30).** Bir etkinliği
   listeleyen her kaynak aynı satırı yazar; `run-all.ts`'teki sırayla son
   yazan kazanır. Güncelleme eskiden boş alanları da yazıyordu: belediye
@@ -595,8 +603,12 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
   önizlenir/düzeltilir, kaydedilince `status: "pending"` olarak eklenir —
   yayına girmeden önce mevcut `/admin` onay kuyruğundan geçer. Yeni env
   değişkeni: `ANTHROPIC_API_KEY` (`.env.local` + Vercel; scrape cron'una
-  eklenmedi, bu akış sadece admin panelinde çalışıyor). **Prod'a almadan
-  önce** `supabase/migrations/0004_event_images_bucket.sql` (`event-images`
+  eklenmedi, bu akış sadece admin panelinde çalışıyor). Afişte çoğu zaman
+  yıl yazmaz ve modelin saati yoktur: istek 30 Aralık 2026'dan beri
+  İstanbul'daki günü ve yılsız bir tarihin hangi yıla düştüğünü de söyler
+  (önceden yıl modele bırakılıyordu, örnekteki tek yıl da 2026'ydı).
+  **Prod'a almadan önce**
+  `supabase/migrations/0004_event_images_bucket.sql` (`event-images`
   Storage bucket'ı + iki RLS politikası) production Supabase projesine de
   uygulanmalı (`npx supabase db push` veya Supabase dashboard'ının SQL
   editörü ile, diğer migration'larda olduğu gibi) — yoksa görsel yükleme
@@ -621,7 +633,7 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
 npx supabase start   # yerel Supabase (Docker Desktop açık olmalı)
 npm run dev          # http://localhost:3000
 
-npm test             # 509 test, ağ ve DB gerektirmez, ~2 sn
+npm test             # 514 test, ağ ve DB gerektirmez, ~2 sn
 npm run typecheck
 npm run lint
 npm run scrape       # bütün scraper'ları çalıştırır (.env.local'deki DB'ye yazar)
