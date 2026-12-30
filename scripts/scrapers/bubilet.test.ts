@@ -72,6 +72,18 @@ describe("itemToEvents", () => {
     assert.equal(event?.price, "900 TL");
   });
 
+  test("takes the amount the source puts where it has no price for no price", () => {
+    // Seen 2026-12-30: "Bayhan Konseri", three months ahead, came with 99999
+    // for both amounts, next to 57 events between 300 and 5000.
+    const [event] = itemToEvents({ ...SAMPLE, price: 99999, discounted_price: 99999 });
+    assert.equal(event?.price, null);
+  });
+
+  test("still gives a dear ticket its price", () => {
+    const [event] = itemToEvents({ ...SAMPLE, price: 25000, discounted_price: 25000 });
+    assert.equal(event?.price, "25.000 TL");
+  });
+
   test("stores a free event's price as 'Ücretsiz', not '0 TL' or null", () => {
     const [event] = itemToEvents({ ...SAMPLE, is_free: true });
     assert.equal(event?.price, "Ücretsiz");

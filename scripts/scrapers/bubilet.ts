@@ -142,12 +142,25 @@ function runPython(pythonBin: string, outputPath: string): Promise<void> {
   });
 }
 
+/**
+ * From this amount on, what the source gives as a price is not one.
+ *
+ * Seen 2026-12-30: one event of the 58 listed, "Bayhan Konseri" on 9 April,
+ * came with 99999 for both of its amounts, and the dearest of the other 57
+ * cost 5000. What the figure stands for on the source's side is not said
+ * (not on sale yet, sold out); printed as it comes, the concert would cost
+ * "99.999 TL" here. It is taken for no price given, so the event is still
+ * listed, and a price another seller wrote on the same row stays
+ * (upsert-event.ts leaves what a source does not give).
+ */
+const NO_PRICE_FROM = 99_999;
+
 /** Bubilet's price is a discountable numeric TL amount; `formatPriceTL`
  *  expects a bare number the same way every other parser's price does. */
 function resolvePrice(item: BubiletRawEvent): string | null {
   if (item.is_free) return "Ücretsiz";
   const amount = item.discounted_price ?? item.price;
-  return amount != null ? formatPriceTL(amount) : null;
+  return amount != null && amount < NO_PRICE_FROM ? formatPriceTL(amount) : null;
 }
 
 /** Diyarbakır, as bubilet numbers its cities (see bubilet_fetch.py). */

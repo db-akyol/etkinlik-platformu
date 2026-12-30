@@ -314,9 +314,18 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   "Wegh" ve 9 Nisan "Bayhan" (Holly Stone; Bubilet'e 26 Aralık'tan sonra
   eklenmişler), 23 Ocak "Akın Aslan" ve 29 Ocak "Cüneyt Nergiz" (Mordem),
   2 Şubat "Aşkım Kapışmak - Tek Hücreliler" (Sezai Karakoç). Son üçü o gün
-  giderilen kategori eksiğinden (aşağıda). Engel başka bir yoldan aşılmaya
-  çalışılmadı; ne yapılacağı (beklemek, Bubilet'ten izin ya da veri akışı
-  istemek, başka bir yerden çekmek) proje sahibinin kararı.
+  giderilen kategori eksiğinden (aşağıda). Aynı akşam proje sahibi betiğin
+  isteği gönderen kısmını kendisi değiştirdi ve betiği kendi bilgisayarında
+  çalıştırdı (18:08 UTC): dokuz kategorinin dokuzu yanıt verdi; betiğin
+  başka şehirde saydığı beş kayıt ayıklanınca 58 etkinlik (59 seans) kaldı,
+  elle okunan 58'le aynı liste. Sitenin kendi eşlemesinden geçirilince 52
+  seans sitedekiyle aynı gün ve saatte, ikisi yukarıdaki saat farkıyla, beşi
+  yeni çıktı; sitede Bubilet bağlantısı taşıyan 14 kaydın 14'ü de listedeydi
+  (ilk başarılı taramada kaldırılacak kayıt yok). Bu not yazılırken
+  değişiklik commit edilmemişti ve veritabanına bir şey yazılmamıştı.
+  GitHub'ın sunucularından da yanıt gelip gelmediği, değişiklik depoya
+  girdikten sonraki ilk taramanın kaydında görülür (kategori başına etkinlik
+  sayısı ya da `refusal:` satırı).
 - **Her kategoriden etkinlik (2026-12-30).** Proje sahibi şehirdeki her tür
   etkinliğin sitede olmasını istedi; kaynaklar buna göre gözden geçirildi.
   Biletinial (şehrin bütün listesi), Biletix (şehir araması) ve belediye
@@ -344,6 +353,13 @@ manuel giriş sadece ulaşılamayan etkinlikler için yedektir.
   "Seminer"e gider. Bilerek kategorisiz bırakılanlar: Biletix'in FAMILY ve
   OTHER grupları (fazla karışık) ve bir kaynağın sonradan eklediği,
   eşlemede olmayan etiketler.
+- **Bubilet'in fiyat yerine yazdığı sayı (2026-12-30).** O günkü 58
+  etkinliğin birinde ("Bayhan Konseri", 9 Nisan) iki fiyat alanı da 99999
+  geldi; öbür 57'nin en pahalısı 5.000 TL'ydi. Sayının Bubilet tarafında ne
+  anlama geldiği belli değil (satışa açılmamış ya da tükenmiş olabilir).
+  `bubilet.ts` 99.999 ve üstünü fiyat verilmemiş sayıyor (`NO_PRICE_FROM`):
+  etkinlik yine listelenir, fiyatı yazılmaz; aynı kayda başka bir satıcının
+  yazdığı fiyat yerinde kalır.
 - **Kaynaklar birbirinin bilgisini silmiyor (2026-12-30).** Bir etkinliği
   listeleyen her kaynak aynı satırı yazar; `run-all.ts`'teki sırayla son
   yazan kazanır. Güncelleme eskiden boş alanları da yazıyordu: belediye
@@ -690,7 +706,7 @@ kaldı). **Bir kaynaktan gelen iki zaman damgasını karşılaştırırken önce
 npx supabase start   # yerel Supabase (Docker Desktop açık olmalı)
 npm run dev          # http://localhost:3000
 
-npm test             # 541 test, ağ ve DB gerektirmez, ~2 sn
+npm test             # 543 test, ağ ve DB gerektirmez, ~2 sn
 npm run typecheck
 npm run lint
 npm run scrape       # bütün scraper'ları çalıştırır (.env.local'deki DB'ye yazar)
@@ -761,9 +777,12 @@ sürece admin olmazlar.
    çalıştırmada kaynak değerlendirme dışı bırakılırsa `run-all.ts`'te
    `wholeListing: true` yapılabilir (yukarıda "Bubilet'te eksik kalan").
    Başka güne alınan seanslar 25 Aralık'tan beri yakalanıyor.
-8. Bubilet reddetmeyi sürdürürse ne yapılacağına karar vermek (yukarıda
-   "Bubilet GitHub'ı reddediyor"); o zamana kadar Bubilet kayıtları
-   tazelenmiyor ve haftada bir hata e-postası geliyor. Reddin ne olduğu
-   belli (Cloudflare'ın engel sayfası); 26 Aralık'ta neyin değiştiği değil.
+8. Bubilet: proje sahibinin 30 Aralık'ta betikte yaptığı değişiklik depoya
+   girdikten sonraki ilk taramanın kaydına bakmak (yukarıda "Bubilet
+   GitHub'ı reddediyor"). Yanıt gelirse beş yeni etkinlik eklenir ve iki
+   satıcının da sattığı etkinlikler yine Bubilet'in saatini ve bağlantısını
+   gösterir (son yazan kaynak); reddedilirse Bubilet kayıtları tazelenmez ve
+   haftada bir hata e-postası gelir. Reddin ne olduğu belli (Cloudflare'ın
+   engel sayfası); 26 Aralık'ta neyin değiştiği değil.
 9. Taramanın saati önemliyse iş akışını dışarıdan tetiklemek: saat başından
    kaydırmak (06:23 ve 18:23 UTC) gecikmeyi azaltmadı.
