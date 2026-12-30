@@ -30,8 +30,9 @@ function slugify(input: string): string {
 /**
  * Venues the sources spell too differently for normalisation alone: the
  * city's main hall arrives as "Sezai Karakoç KKM", "… Kongre ve Kültür
- * Merkezi", "ÇANDAMED/SEZAİ KARAKOÇ … MERKEZİ" and with a stage name
- * appended — four pages for the venue people search for most. A name
+ * Merkezi", "ÇANDAMED/SEZAİ KARAKOÇ … MERKEZİ", under the municipality's
+ * name for it and with a stage name appended — five pages for the venue
+ * people search for most. A name
  * containing `key` (compared slugified) belongs to `name`; the first entry
  * that fits wins, so a stage inside a hall is listed before the hall. Add an
  * entry only when the spellings are certainly one place.
@@ -43,6 +44,12 @@ const KNOWN_VENUES: { key: string; name: string }[] = [
   // play there; the touring shows are in the hall around it.
   { key: "mehmet-emin-yalcinkaya", name: "Büyükşehir Belediyesi Şehir Tiyatrosu" },
   { key: "sezai-karakoc", name: "Sezai Karakoç Kültür ve Kongre Merkezi" },
+  // The municipality's own name for that building, on its event pages:
+  // "Çand Amed Kültür ve Kongre Merkezi". It had a page of its own beside
+  // the hall's; the hall's page keeps the name the ticket sellers use, which
+  // is the one people search for (the project owner's choice, 2026-12-30).
+  { key: "cand-amed", name: "Sezai Karakoç Kültür ve Kongre Merkezi" },
+  { key: "candamed", name: "Sezai Karakoç Kültür ve Kongre Merkezi" },
   { key: "holly-stone", name: "Holly Stone Performance Hall" },
   { key: "mordem", name: "Mordem Sanat Merkezi" },
   // Misspelt on one of the ticket seller's event pages.
@@ -79,6 +86,22 @@ export function venueDisplayName(name: string): string {
 
 export function venueSlug(name: string): string {
   return slugify(venueDisplayName(name));
+}
+
+/**
+ * Where a venue page's old address leads now, or null when the address is
+ * right as it is, or is nobody's. An address is made from the venue's name,
+ * so a spelling that is folded into another page leaves its address behind:
+ * /mekan/cand-amed-kultur-ve-kongre-merkezi was in the sitemap until the
+ * municipality's name for the main hall joined the hall's page. Only the
+ * known venues are followed. A slug with one of their keys in it can be no
+ * other venue's page, since any name that has the key is on theirs.
+ */
+export function movedVenueSlug(slug: string): string | null {
+  const known = KNOWN_VENUES.find((venue) => slug.includes(venue.key));
+  if (!known) return null;
+  const current = slugify(known.name);
+  return current === slug ? null : current;
 }
 
 export type VenueGroup<T> = { slug: string; name: string; venues: T[] };

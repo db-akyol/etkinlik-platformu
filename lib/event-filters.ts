@@ -6,6 +6,7 @@
  * without rendering a page (see lib/event-filters.test.ts).
  */
 import { istanbulLocalToUtcIso, istanbulTodayDateString } from "@/lib/istanbul-time";
+import { venueDisplayName } from "@/lib/venue-pages";
 
 /** The URL search params the listing understands. */
 export type ListingParams = {
@@ -174,6 +175,28 @@ export function parsePriceTL(price: string | null): number | null {
   if (isFreePrice(price)) return 0;
   const match = price.match(/\d{1,3}(?:\.\d{3})+|\d+/);
   return match ? Number.parseInt(match[0].replace(/\./g, ""), 10) : null;
+}
+
+/**
+ * Applies the `?q=` search: the text anywhere in the title, the description
+ * or the venue's name, ignoring case the Turkish way. No text keeps
+ * everything.
+ *
+ * The venue counts under two names: the one its source gave it, and the one
+ * its page and the cards carry (venueDisplayName), which can be another
+ * altogether. The municipality's "Çand Amed Kültür ve Kongre Merkezi" is
+ * shown as the main hall, and a search for the hall has to find it.
+ */
+export function matchesSearch(
+  event: { title: string; description: string | null; venue: { name: string } | null },
+  q: string | undefined,
+): boolean {
+  const needle = q?.toLocaleLowerCase("tr-TR");
+  if (!needle) return true;
+  const venue = event.venue?.name;
+  return [event.title, event.description, venue, venue && venueDisplayName(venue)].some((field) =>
+    field?.toLocaleLowerCase("tr-TR").includes(needle),
+  );
 }
 
 /** Applies the `?fiyat=` filter. An unknown filter value keeps everything. */

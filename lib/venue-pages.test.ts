@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { groupVenues, venueDisplayName, venueSlug } from "./venue-pages";
+import { groupVenues, movedVenueSlug, venueDisplayName, venueSlug } from "./venue-pages";
 
 describe("venueSlug", () => {
   test("folds Turkish letters", () => {
@@ -102,6 +102,85 @@ describe("spellings the event pages bring", () => {
   test("a misspelt Mordem is Mordem", () => {
     assert.equal(venueDisplayName("Moderm Sanat Merkezi"), "Mordem Sanat Merkezi");
     assert.equal(venueSlug("Moderm Sanat Merkezi"), venueSlug("Kayapınar Mordem Sanat Merkezi"));
+  });
+});
+
+// The municipality has its own name for the main hall: its event pages say
+// "Çand Amed Kültür ve Kongre Merkezi" where the ticket sellers say "Sezai
+// Karakoç". One building, and since 2026-12-30 one page, under the name the
+// sellers use (the project owner's choice).
+describe("the main hall under the municipality's name", () => {
+  const hall = "Sezai Karakoç Kültür ve Kongre Merkezi";
+
+  test("is on the main hall's page, under the sellers' name", () => {
+    assert.equal(venueDisplayName("Çand Amed Kültür ve Kongre Merkezi"), hall);
+    assert.equal(venueDisplayName("ÇAND AMED KÜLTÜR VE KONGRE MERKEZİ"), hall);
+    assert.equal(venueSlug("Çand Amed Kültür ve Kongre Merkezi"), venueSlug(hall));
+  });
+
+  test("written as one word, it is the same hall", () => {
+    assert.equal(venueDisplayName("Çandamed Kongre Merkezi"), hall);
+  });
+
+  test("the city theatre's stage inside it stays the theatre's", () => {
+    assert.equal(
+      venueDisplayName("Çand Amed Kültür ve Kongre Merkezi - Mehmet Emin Yalçınkaya Sahnesi"),
+      "Büyükşehir Belediyesi Şehir Tiyatrosu",
+    );
+  });
+
+  test("its rows join the sellers' rows in one group", () => {
+    const groups = groupVenues([
+      { id: "a", name: "Diyarbakır Sezai Karakoç Kültür ve Kongre Merkezi" },
+      { id: "b", name: "Çand Amed Kültür ve Kongre Merkezi" },
+    ]);
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].name, hall);
+    assert.deepEqual(groups[0].venues.map((v) => v.id), ["a", "b"]);
+  });
+});
+
+// A page's address is made from its venue's name, so when a spelling is
+// folded into another page its old address leads nowhere. It was in the
+// sitemap until then; it should lead to where the venue is now.
+describe("movedVenueSlug", () => {
+  test("sends the municipality's name for the main hall to the hall's page", () => {
+    assert.equal(movedVenueSlug("cand-amed-kultur-ve-kongre-merkezi"), "sezai-karakoc-kultur-ve-kongre-merkezi");
+  });
+
+  test("sends any other spelling's address to the page the venue is on", () => {
+    assert.equal(movedVenueSlug("sezai-karakoc-kkm"), "sezai-karakoc-kultur-ve-kongre-merkezi");
+    assert.equal(movedVenueSlug("diyarbakir-mordem-sanat-merkezi"), "mordem-sanat-merkezi");
+    assert.equal(
+      movedVenueSlug("sezai-karakoc-kultur-merkezi-mehmet-emin-yalcinkaya-sahnesi"),
+      "buyuksehir-belediyesi-sehir-tiyatrosu",
+    );
+  });
+
+  test("leaves a venue's own page where it is", () => {
+    const names = [
+      "Sezai Karakoç Kültür ve Kongre Merkezi",
+      "Çand Amed Kültür ve Kongre Merkezi",
+      "Sezai Karakoç Kültür Merkezi - Mehmet Emin Yalçınkaya Sahnesi",
+      "Holly Stone Performance Hall Diyarbakır",
+      "Moderm Sanat Merkezi",
+      "Diyarbakır DT Orhan Asena Sahnesi",
+      "Devlet Tiyatrosu Kayapınar Sahnesi",
+      "Diyarbakır Devlet Tiyatrosu Oda Tiyatrosu DT",
+      "Diyarbakır Devlet Tiyatrosu",
+      "Diyarbakır DT",
+      "Cahit Sıtkı Tarancı Kültür Merkezi Koro Salonu",
+      "Dicle Üniversitesi Kongre Merkezi",
+      "Babel Terrace",
+      "Diyarbakır Stadyumu",
+    ];
+    for (const name of names) assert.equal(movedVenueSlug(venueSlug(name)), null, name);
+  });
+
+  test("leaves an address it knows nothing about", () => {
+    assert.equal(movedVenueSlug("babel-terrace"), null);
+    assert.equal(movedVenueSlug("boyle-bir-mekan-yok"), null);
+    assert.equal(movedVenueSlug(""), null);
   });
 });
 

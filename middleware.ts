@@ -1,14 +1,17 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isPastDay } from "@/lib/event-filters";
+import { movedVenueSlug } from "@/lib/venue-pages";
 
 // Two jobs:
 //
-// 1. Moves old listing URLs to where their content now is, with a 308:
+// 1. Moves old URLs to where their content now is, with a 308:
 //    "/?kategori=<slug>", where category filters used to live, to the
-//    category's own page /kategori/<slug>; and a listing filtered to a day
+//    category's own page /kategori/<slug>; a listing filtered to a day
 //    that has passed ("?gun=2026-10-24"), which can only ever be empty, to
-//    the same listing without the day. Other filters are kept. The pages
+//    the same listing without the day (other filters are kept); and a venue
+//    page's address from a spelling that has since joined another page
+//    (/mekan/cand-amed-..., see movedVenueSlug) to that page. The pages
 //    can't do this themselves with a real status code: they stream behind a
 //    loading state, so by the time they run the 200 is already sent and
 //    redirect() degrades to a <meta http-equiv="refresh">.
@@ -34,9 +37,27 @@ function listingRedirect(request: NextRequest): NextResponse | null {
   return moved ? NextResponse.redirect(url, 308) : null;
 }
 
+function venueRedirect(request: NextRequest): NextResponse | null {
+  const match = request.nextUrl.pathname.match(/^\/mekan\/([^/]+)\/?$/);
+  if (!match) return null;
+
+  let slug: string;
+  try {
+    slug = decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+  const current = movedVenueSlug(slug);
+  if (!current) return null;
+
+  const url = request.nextUrl.clone();
+  url.pathname = `/mekan/${current}`;
+  return NextResponse.redirect(url, 308);
+}
+
 export async function middleware(request: NextRequest) {
   if (!request.nextUrl.pathname.startsWith("/admin")) {
-    return listingRedirect(request) ?? NextResponse.next();
+    return listingRedirect(request) ?? venueRedirect(request) ?? NextResponse.next();
   }
 
   let supabaseResponse = NextResponse.next({ request });
@@ -106,5 +127,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/kategori/:path*", "/admin/:path*"],
+  matcher: ["/", "/kategori/:path*", "/mekan/:path*", "/admin/:path*"],
 };

@@ -20,6 +20,7 @@ import {
   calendarStartMonth,
   getUpcomingFloor,
   matchesPriceFilter,
+  matchesSearch,
   parseDayParam,
   type ListingParams,
 } from "@/lib/event-filters";
@@ -120,16 +121,8 @@ export default async function EventListing({
   // leaving the other out where the UI needs it: the calendar marks days
   // within the selected category, and category counts are for the selected
   // day.
-  const needle = q?.toLocaleLowerCase("tr-TR");
   const groups = groupSessions(
-    events.filter(
-      (event) =>
-        matchesPriceFilter(event.price, fiyat) &&
-        (!needle ||
-          [event.title, event.description, event.venue?.name].some((field) =>
-            field?.toLocaleLowerCase("tr-TR").includes(needle),
-          )),
-    ),
+    events.filter((event) => matchesPriceFilter(event.price, fiyat) && matchesSearch(event, q)),
   );
   const inCategory = (group: SessionGroup<EventWithRelations>) =>
     !kategori || group.sessions[0].category?.slug === kategori;

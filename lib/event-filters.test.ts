@@ -18,6 +18,7 @@ import {
   listingLinkRel,
   listingParamsFromUrl,
   matchesPriceFilter,
+  matchesSearch,
   parseDayParam,
   parsePriceTL,
   weekendRange,
@@ -213,6 +214,41 @@ describe("isFreePrice", () => {
     assert.equal(isFreePrice(""), false);
     assert.equal(isFreePrice("Ücretsiz giriş"), true);
     assert.equal(isFreePrice("75 TL"), false);
+  });
+});
+
+describe("matchesSearch", () => {
+  // The municipality's name for the main hall; the hall's page and the card
+  // carry the ticket sellers' name (see KNOWN_VENUES in lib/venue-pages.ts).
+  const play = {
+    title: "Xewna Şeveke Havînê",
+    description: "Şehir Tiyatrosu'nun yeni oyunu.",
+    venue: { name: "Çand Amed Kültür ve Kongre Merkezi" },
+  };
+
+  test("finds an event by the name its venue's page carries", () => {
+    assert.equal(matchesSearch(play, "sezai karakoç"), true);
+  });
+
+  test("still finds it by the name its source gave the venue", () => {
+    assert.equal(matchesSearch(play, "çand amed"), true);
+  });
+
+  test("looks in the title and the description, ignoring case the Turkish way", () => {
+    assert.equal(matchesSearch(play, "XEWNA"), true);
+    assert.equal(matchesSearch(play, "ŞEHİR TİYATROSU"), true);
+    assert.equal(matchesSearch(play, "konser"), false);
+  });
+
+  test("matches an event without a venue or a description on what it has", () => {
+    const bare = { title: "Amedspor - Kocaelispor", description: null, venue: null };
+    assert.equal(matchesSearch(bare, "amedspor"), true);
+    assert.equal(matchesSearch(bare, "stadyum"), false);
+  });
+
+  test("no search text keeps everything", () => {
+    assert.equal(matchesSearch(play, undefined), true);
+    assert.equal(matchesSearch(play, ""), true);
   });
 });
 
