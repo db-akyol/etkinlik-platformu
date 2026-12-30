@@ -27,6 +27,7 @@ decides from it whether the source was read at all, and a category that was
 turned away must not look like one that lists nothing.
 """
 import json
+import re
 import sys
 import time
 
@@ -134,6 +135,28 @@ def parse_item(item, category_name):
     }
 
 
+def describe_refusal(headers, text):
+    """What a refusal says about itself: who answered, and with which page.
+
+    The status code alone does not tell a Cloudflare challenge from a
+    Cloudflare firewall block, nor either of them from an answer by bubilet's
+    own API, and what can be done about it differs for each. Only what the
+    answer itself carries is reported; nothing is retried here."""
+    page = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", text or "")
+    title = re.search(r"(?is)<title[^>]*>(.*?)</title>", page)
+    code = re.search(r"(?i)cf-error-code[^>]*>\s*(\d+)|error code:?\s*(\d+)", page)
+    words = " ".join(re.sub(r"<[^>]+>", " ", page).split())
+    return (
+        f"server={headers.get('server')} "
+        f"cf-mitigated={headers.get('cf-mitigated')} "
+        f"cf-ray={headers.get('cf-ray')} "
+        f"content-type={headers.get('content-type')} "
+        f"title={title.group(1).strip() if title else None!r} "
+        f"error-code={(code.group(1) or code.group(2)) if code else None} "
+        f"body={words[:300]!r}"
+    )
+
+
 def fetch_tag(scraper, tag_id, category_name):
     """The events of one category, and the HTTP status the source answered
     with when it would not hand them over (None when it did)."""
@@ -142,6 +165,10 @@ def fetch_tag(scraper, tag_id, category_name):
     if response.status_code != 200:
         print(
             f"[bubilet_fetch] tag {tag_id} ({category_name}): HTTP {response.status_code}, skipping",
+            file=sys.stderr,
+        )
+        print(
+            f"[bubilet_fetch]   refusal: {describe_refusal(response.headers, response.text)}",
             file=sys.stderr,
         )
         return [], response.status_code
